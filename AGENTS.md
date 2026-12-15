@@ -33,26 +33,27 @@ Al finalizar cada interacción de trabajo (análisis, SDD, TDD, implementación,
 
 Leer el archivo y continuar su numeración; añadir al final, sin modificar entradas anteriores. Registrar también las interacciones que terminan en error o quedan pendientes. Excluir saludos y consultas triviales. Esta escritura está autorizada incluso durante análisis o planificación; no autoriza otros cambios ni commits automáticos. Si el entorno es de solo lectura o el agente no puede escribir, informar al integrante y entregar la entrada para que la guarde. No afirmar que se guardó si no se comprobó.
 
-Formato:
+### Redacción y formato
+
+Registrar la solicitud de forma fiel. Si el texto original es coloquial, extenso o desordenado, normalizar su redacción sin alterar el alcance, las restricciones ni las decisiones del integrante. Identificar expresamente los prompts normalizados como tales; no presentarlos como citas literales. Conservar el original localmente cuando esté disponible. Redactar la respuesta de forma concisa y técnica, sin código fuente. Los campos de metadatos se escriben como una lista Markdown para que aparezcan en líneas separadas.
 
 ```markdown
 ## ID-001. Título breve
 
-Fecha: AAAA-MM-DD HH:MM ±HH:MM
-Agente: nombre real y modo si aplica
-Etapa: análisis / spec / plan / tasks / RED / GREEN / refactor / revisión
+- **Fecha:** AAAA-MM-DD HH:MM ±HH:MM
+- **Agente:** nombre real y modo si aplica
+- **Etapa:** análisis / spec / plan / tasks / RED / GREEN / refactor / revisión / configuración inicial
 
 ### Prompt
-Texto exacto de la instrucción del integrante, salvo secretos o código extenso.
+Solicitud del integrante, literal o normalizada (indicar cuál), sin secretos ni código extenso.
 
 ### Respuesta
-Resumen fiel y breve de lo que realmente se respondió o hizo.
-Mencionar archivos, decisiones, pruebas y resultados reales; no copiar código.
+Síntesis técnica de la respuesta real: cambios, decisiones y verificaciones, con referencias a archivos o resultados cuando aporten información. No copiar código.
 
 ### Observaciones
 Decisión del integrante si se conoce; de lo contrario, pendiente de revisión.
 ```
 
-Usar prefijos ID, INV, ORD y PRJ respectivamente. En el prompt sustituir secretos, datos personales no necesarios o bloques extensos de código por un marcador explícito; no inventar texto ni resultados. En la respuesta no incluir código fuente, diffs ni transcripciones extensas: describir el cambio y enlazar archivos o indicar comandos y resultados concisos. No inventar fecha, modelo, aprobaciones, SHA o pruebas. Si un dato no está disponible, indicar no registrado o pendiente.
+Usar prefijos ID, INV, ORD y PRJ respectivamente. En el prompt omitir secretos, datos personales no necesarios o bloques extensos de código, con un marcador explícito cuando se omita contenido. No inventar solicitudes, decisiones ni resultados. En la respuesta no incluir código fuente, diffs ni transcripciones extensas: describir el cambio y enlazar archivos o indicar comandos y resultados concisos. No inventar fecha, modelo, aprobaciones, SHA o pruebas. Si un dato no está disponible, indicar no registrado o pendiente.
 
 El registro es evidencia del proceso, no autorización para avanzar de etapa. El integrante revisa el contenido antes de incorporarlo al commit de su hito.
