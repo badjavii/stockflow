@@ -35,7 +35,7 @@ Leer el archivo y continuar su numeración; añadir al final, sin modificar entr
 
 ### Redacción y formato
 
-Registrar la solicitud de forma fiel. Si el texto original es coloquial, extenso o desordenado, normalizar su redacción sin alterar el alcance, las restricciones ni las decisiones del integrante. Identificar expresamente los prompts normalizados como tales; no presentarlos como citas literales. Conservar el original localmente cuando esté disponible. Redactar la respuesta de forma concisa y técnica, sin código fuente. Los campos de metadatos se escriben como una lista Markdown para que aparezcan en líneas separadas.
+Registrar los prompts con una redacción clara, técnica y concisa, conservando fielmente el propósito, las instrucciones y las restricciones de la solicitud, sin secretos ni código extenso. Documentar en las respuestas los resultados, decisiones y verificaciones reales de forma directa, sin código fuente ni explicaciones innecesarias. Los campos de metadatos se escriben como una lista Markdown para que aparezcan en líneas separadas.
 
 ```markdown
 ## ID-001. Título breve
@@ -45,10 +45,10 @@ Registrar la solicitud de forma fiel. Si el texto original es coloquial, extenso
 - **Etapa:** análisis / spec / plan / tasks / RED / GREEN / refactor / revisión / configuración inicial
 
 ### Prompt
-Solicitud del integrante, literal o normalizada (indicar cuál), sin secretos ni código extenso.
+Redacción clara, técnica y concisa que conserve fielmente el propósito, las instrucciones y las restricciones de la solicitud, sin secretos ni código extenso.
 
 ### Respuesta
-Síntesis técnica de la respuesta real: cambios, decisiones y verificaciones, con referencias a archivos o resultados cuando aporten información. No copiar código.
+Resultados, decisiones y verificaciones reales de forma directa, con referencias a archivos o resultados cuando aporten información, sin código fuente ni explicaciones innecesarias.
 
 ### Observaciones
 Decisión del integrante si se conoce; de lo contrario, pendiente de revisión.

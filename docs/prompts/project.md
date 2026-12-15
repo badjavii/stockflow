@@ -10,8 +10,6 @@ Configuración inicial del repositorio y acuerdos transversales aprobados por Ja
 
 ### Prompt
 
-*Redacción normalizada de la solicitud original.*
-
 Refinar la línea base del repositorio para disponer de un entorno de desarrollo común. Actualizar la identificación de los integrantes en develop y establecer en AGENTS.md un registro de interacciones por módulo, con prompts y respuestas breves, legibles y sin bloques de código.
 
 Incorporar las dependencias iniciales de Python, el Dockerfile y la configuración de Docker Compose. Sustituir los archivos .gitkeep por paquetes Python con `__init__.py` y ampliar .gitignore para excluir cachés, entornos virtuales y archivos locales. Integrar los cambios en develop y sincronizar las ramas activas.
