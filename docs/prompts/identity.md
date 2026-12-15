@@ -31,3 +31,29 @@ Se presentó el análisis técnico estructurado de Identity & Access:
 ### Observaciones
 
 Pendiente de revisión y aprobación de Javier Otero sobre el análisis, las propuestas derivadas y las decisiones abiertas antes de avanzar a la etapa de especificación (`specs/identity/spec.md`).
+
+## ID-002. Especificación del módulo Identity & Access
+
+- **Fecha:** 2026-12-15 14:41 -04:00
+- **Agente:** Antigravity (Gemini 4 Hydrogen, spec)
+- **Etapa:** spec
+
+### Prompt
+
+Elaborar la especificación del módulo Identity & Access en `specs/identity/spec.md` sobre la rama `javier/identity`, verificando su estado y sincronización remota sin perder cambios locales y usando `specs/templates/spec-template.md`, `AGENTS.md`, `memory.md`, la constitución, los requisitos, la arquitectura, las convenciones y el registro `ID-001`.
+
+Cubrir los requisitos `RF-01` a `RF-04` y los mecanismos de identidad y autorización consumidos por Inventory y Orders, evaluando e incorporando las orientaciones propuestas (correo único, registro público exclusivo para `CUSTOMER`, Argon2, OAuth2 en `/auth/token`, JWT `HS256` con expiración configurable de 60 minutos, validación de existencia y autorización vigente del usuario por UUID y perfil, creación idempotente de `ADMIN` inicial desde entorno sin duplicar ni restablecer contraseñas ni elevar a un `CUSTOMER` existente, respuestas HTTP `401`/`403`/`409`, y exclusión de recuperación de contraseñas, refresh tokens, administración completa de usuarios o `/auth/me`). Diferenciar requisitos base de comportamientos derivados y orientaciones, incluir criterios de aceptación verificables `CA-ID-XX` positivos y negativos, señalar decisiones pendientes de aprobación y no generar `plan.md`, `tasks.md`, código, pruebas, cambios de infraestructura ni commits.
+
+### Respuesta
+
+Se verificó el repositorio en `javier/identity` (`e8d05e9`), con árbol limpio, sincronización exacta con `origin/javier/identity` (`0`/`0`) y 2 commits por delante de `origin/develop` tras la actualización previa con `git fetch --all --prune`.
+
+Se creó `specs/identity/spec.md` en estado `propuesta` siguiendo `specs/templates/spec-template.md`, estructurado en los siete apartados requeridos y describiendo exclusivamente el comportamiento exigible al módulo sin detalles internos de implementación:
+- **Alcance, actores y entidades:** definición de `User` (UUID, correo único, hash Argon2, perfil), `Role` (`ADMIN` y `CUSTOMER`), identidad autenticada y token JWT, además de las relaciones por `UUID` hacia Orders y la independencia respecto a Inventory y Orders.
+- **Requisitos y reglas:** conservación de `RF-01` a `RF-04`, `RNF-01`, `RNF-02`, `RNF-05` a `RNF-10`, `RN-07`, `RN-08` y `RT-01` a `RT-07`, diferenciados explícitamente de los comportamientos derivados (`RF-ID-01` a `RF-ID-05`, `RNF-ID-01`) y reglas propuestas (`RN-ID-01` a `RN-ID-06`), más el alcance excluido.
+- **Criterios de aceptación:** 18 criterios (`CA-ID-01` a `CA-ID-18`) que cubren escenarios positivos y negativos de registro público, prevención de escalado de privilegios, inicialización idempotente del `ADMIN`, autenticación OAuth2/JWT, validación de existencia y autorización vigente, control por perfil/propiedad, persistencia Argon2 tras reinicio y aislamiento hexagonal.
+- **Decisiones abiertas:** identificadas 6 decisiones pendientes antes de `plan.md` sobre política de contraseñas y normalización de correo, atributos de `User`, manejo exacto de campos extra/`role` en `/auth/register`, formato común de errores HTTP (`RNF-10`), contratos consumidos por Inventory y Orders (incluyendo `RF-06` y nombre de FK `users.id`) y mecanismo de ejecución del bootstrap `ADMIN`.
+
+### Observaciones
+
+Pendiente de revisión y aprobación de Javier Otero sobre `specs/identity/spec.md` y las decisiones abiertas antes de avanzar a `specs/identity/plan.md`.
