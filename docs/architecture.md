@@ -26,6 +26,10 @@ flowchart LR
 - Inventario: lectura de precio, disponibilidad y descuento transaccional; evitar acceso directo de Orders a tablas de Inventory.
 - Transacción de confirmación: un mismo límite transaccional para estado y descuento; estrategia de bloqueo/actualización condicional y rollback. Unit of Work es candidato, no requisito impuesto.
 - Tipos comunes: UUID, Decimal para importes, estado de pedido, tiempo y errores. Acordar política de precio histórico e ítems repetidos.
-- Configuración: versión Python, dependencias, ORM/driver, migraciones, sesiones, bootstrap, registro de routers y pruebas con PostgreSQL aislado.
+- Configuración común: Python 3.12, SQLAlchemy 2, psycopg 3, Alembic, PostgreSQL 17 y Pytest. Queda acordar las sesiones, migraciones concretas, bootstrap ADMIN, registro de routers y fixtures de PostgreSQL.
 
-Javier coordina cambios comunes. Los responsables deben acordar los contratos antes de implementar dependencias entre módulos. No se han aprobado firmas, versiones de bibliotecas ni modelo físico.
+Javier coordina cambios comunes. Los responsables deben acordar los contratos antes de implementar dependencias entre módulos. Las dependencias de arranque se fijan en requirements.txt por rangos compatibles; no se ha aprobado aún el modelo físico ni las firmas de los puertos.
+ 
+## Infraestructura inicial
+
+FastAPI se ejecuta con Uvicorn; Pydantic Settings es la biblioteca prevista para configuración, PyJWT y pwdlib/Argon2 para autenticación. La configuración usa variables de entorno, no secretos versionados. Docker Compose levanta PostgreSQL y el proceso HTTP; PostgreSQL tiene volumen persistente. GET /health verifica exclusivamente que la API responde, no la conexión a la base de datos ni los casos de uso. La implementación de sesiones, migraciones y autenticación se hará después de los documentos SDD correspondientes.

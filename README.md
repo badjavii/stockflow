@@ -61,6 +61,10 @@ stockflow/
 │   └── prompts/
 ├── scripts/
 ├── assets/
+├── Dockerfile
+├── docker-compose.yml
+├── requirements.txt
+├── .env.example
 ├── AGENTS.md
 └── memory.md
 ```
@@ -75,12 +79,37 @@ stockflow/
 
 ## Instalación y ejecución
 
+Requisitos: Python 3.12 para desarrollo local, Docker y Docker Compose.
+
 ```bash
 git clone https://github.com/badjavii/stockflow.git
 cd stockflow
 git switch develop
+cp .env.example .env
 ```
 
-La línea base contiene documentación y directorios reservados. La API, Dockerfile, docker-compose.yml, requirements.txt, autenticación, configuración efectiva y pruebas funcionales se incorporarán después de aprobar las especificaciones y contratos. No hay instrucciones de arranque verificadas todavía. .env.example contiene nombres candidatos sin secretos.
+Completar .env con una contraseña de PostgreSQL, el DATABASE_URL correspondiente (host db dentro de Compose), JWT_SECRET_KEY, ADMIN_EMAIL y ADMIN_PASSWORD. Usar contraseñas únicas; generar secretos localmente, por ejemplo con openssl rand -hex 32. Si la contraseña contiene caracteres reservados, codificarla en DATABASE_URL. No subir .env.
+
+```bash
+docker compose up --build -d
+docker compose ps
+curl http://127.0.0.1:8000/health
+docker compose exec api python -m pytest -v
+docker compose down
+```
+
+La documentación OpenAPI estará en http://127.0.0.1:8000/docs una vez iniciado el servicio. PostgreSQL se conserva en un volumen nombrado; no ejecutar down -v salvo que se quiera eliminar sus datos. El endpoint /health solo comprueba la respuesta HTTP.
+
+Para desarrollar fuera de Docker:
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pytest -v
+python -m uvicorn app.main:app --reload
+```
+
+La configuración inicial incluye dependencias, contenedores, paquetes y una prueba de arranque. Los casos de uso, sesiones, migraciones, OAuth2/JWT, perfiles y ADMIN inicial se incorporarán por módulo. Los comandos de Docker y pruebas requieren verificación en un entorno real; no se afirma que hayan sido ejecutados durante la inicialización.
 
 Entrega: 16 de diciembre de 2026, 11:59 p. m. Consultar [LICENSE](LICENSE).

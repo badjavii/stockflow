@@ -1,3 +1,3 @@
 # Aplicación
 
-Estructura reservada por módulos. Cada integrante incorpora sus archivos después de aprobar su especificación, plan y tareas. app/main.py y configuración común se acuerdan antes de implementar.
+Cada módulo es un paquete Python con dominio, aplicación, puertos y adaptadores. app/main.py es el punto de entrada HTTP y contiene únicamente una ruta de salud. Los routers, sesiones y casos de uso se incorporarán tras aprobar los documentos SDD.

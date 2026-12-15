@@ -1,27 +1,54 @@
 # Python
 __pycache__/
 *.py[cod]
+*$py.class
+*.so
+.python-version
 .venv/
 venv/
+env/
+ENV/
 .pytest_cache/
 .mypy_cache/
+.pyre/
+.pytype/
 .ruff_cache/
+.hypothesis/
+.tox/
+.nox/
 .coverage
+.coverage.*
+coverage.xml
 htmlcov/
+.pytest_debug/
 build/
 dist/
 *.egg-info/
+.eggs/
+pip-wheel-metadata/
 
-# Configuración y datos locales
+# Configuración, credenciales y datos locales
 .env
 .env.*
 !.env.example
+.envrc
 *.pem
 *.key
+*.p12
 *.db
-*.sqlite*
-.local/
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.log
 logs/
+.local/
+tmp/
+
+# Editores y sistema operativo
 .idea/
 .vscode/
+*.swp
+*.swo
+*~
 .DS_Store
+Thumbs.db
