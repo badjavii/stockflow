@@ -1,20 +1,31 @@
 # Registro de prompts: project
 
-Configuración inicial dirigida por Javier con apoyo de ChatGPT.
+Configuración inicial del repositorio y acuerdos transversales aprobados por Javier.
 
-<!-- Añadir entradas siguiendo AGENTS.md; prefijo PRJ. -->
+## PRJ-001. Configuración de la base técnica del proyecto
 
-## PRJ-001. Configuración técnica y registro de interacciones
-
-Fecha: no registrada con precisión
-Agente: ChatGPT
-Etapa: configuración inicial
+- **Fecha:** no registrada con precisión
+- **Agente:** ChatGPT
+- **Etapa:** configuración inicial
 
 ### Prompt
-ok, pero no actualizaste lo de los nombres de integrantes dentro del develop y eso brother. haz eso por favor.  los contratos se ven super bien. el guardado automatico consiste en un fichero que puede ser dentro de agents.md que le indica a la ia que debe guardar automaticamente el prompt y respuesta que devolvio el agente. se debe especificar el formato y decirle que no incluya codigo, sino una respuesta y un formato que sea bastante sencillo para poder leer. parte de la configuracion inicial incluye ya tener las dependencias de python dentro del archivo de requeriments.txt, definir el dockerfile y docker compose. esas cosas ya se podrian tener como quien dice listas. tambien en cada uno de los modulos puedes poner lo que seria los archivos \_\_**init\_\_**.py (double init) y asi poder evitarnos el uso de archivos .gitkeep. otra cosa es que me gustaria que hubiera un archivo de .gitignore que pueda evitar que git incluya cosas como de cache de python o cualquier mamada por el estilo. por favor arregla esas cosas dentro de develop y vuelve a actualizar el resto de ramas para que trabajen bien chido con eso por favor
+
+*Redacción normalizada de la solicitud original.*
+
+Refinar la línea base del repositorio para disponer de un entorno de desarrollo común. Actualizar la identificación de los integrantes en develop y establecer en AGENTS.md un registro de interacciones por módulo, con prompts y respuestas breves, legibles y sin bloques de código.
+
+Incorporar las dependencias iniciales de Python, el Dockerfile y la configuración de Docker Compose. Sustituir los archivos .gitkeep por paquetes Python con `__init__.py` y ampliar .gitignore para excluir cachés, entornos virtuales y archivos locales. Integrar los cambios en develop y sincronizar las ramas activas.
 
 ### Respuesta
-Se preparó una base de infraestructura con Python 3.12, PostgreSQL 17, dependencias de API, persistencia, autenticación y pruebas; un punto de entrada HTTP mínimo; paquetes Python; y reglas de registro por módulo en AGENTS.md. La configuración no implementa todavía los casos de uso ni demuestra que los contenedores se hayan ejecutado.
+
+Se consolidó la identificación del equipo y la asignación de responsabilidades en el README, la memoria, el flujo Git y las especificaciones de cada módulo.
+
+La configuración técnica adoptó Python 3.12, FastAPI, SQLAlchemy, Psycopg y PostgreSQL 17, con dependencias para autenticación, migraciones y pruebas. Se incorporaron requirements.txt, Dockerfile, docker-compose.yml, .env.example y .dockerignore. Compose define los servicios API y PostgreSQL, con comprobaciones de salud y un volumen persistente para los datos.
+
+Se sustituyeron los 18 archivos .gitkeep por una estructura de 26 paquetes Python con `__init__.py`, se ampliaron las exclusiones de Git y se incorporó un punto de entrada HTTP mínimo con una prueba para GET /health. El registro de interacciones quedó definido en AGENTS.md y organizado por módulo, sin código fuente y con revisión humana antes del commit.
+
+Los cambios de infraestructura se integraron mediante el [PR #2](https://github.com/badjavii/stockflow/pull/2). Las tres ramas activas se sincronizaron con develop sin modificar main ni sobrescribir trabajo de los integrantes.
 
 ### Observaciones
-Configuración inicial solicitada por Javier. Verificación de instalación y arranque pendiente al redactar esta entrada.
+
+La base común, la metodología y los contratos generales quedaron aprobados por Javier. La ejecución de CI del commit de integración [falló en checkout](https://github.com/badjavii/stockflow/actions/runs/49451282315); la instalación de dependencias y las pruebas no llegaron a ejecutarse. La verificación local de Docker y el desarrollo de los casos de uso forman parte de la siguiente etapa.

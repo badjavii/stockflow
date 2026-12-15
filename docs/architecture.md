@@ -20,7 +20,7 @@ flowchart LR
 | orders | Pedidos, elementos, total, propiedad y confirmación | Contratos de identidad e inventario |
 | infrastructure | Configuración, sesiones, composición y arranque | Adaptadores concretos |
 
-## Contratos por acordar antes de trabajar en paralelo
+## Contratos generales aprobados
 
 - Identidad autenticada: UUID, perfil y forma de suministrarla a los casos de uso; validación y errores.
 - Inventario: lectura de precio, disponibilidad y descuento transaccional; evitar acceso directo de Orders a tablas de Inventory.
@@ -28,7 +28,7 @@ flowchart LR
 - Tipos comunes: UUID, Decimal para importes, estado de pedido, tiempo y errores. Acordar política de precio histórico e ítems repetidos.
 - Configuración común: Python 3.12, SQLAlchemy 2, psycopg 3, Alembic, PostgreSQL 17 y Pytest. Queda acordar las sesiones, migraciones concretas, bootstrap ADMIN, registro de routers y fixtures de PostgreSQL.
 
-Javier coordina cambios comunes. Los responsables deben acordar los contratos antes de implementar dependencias entre módulos. Las dependencias de arranque se fijan en requirements.txt por rangos compatibles; no se ha aprobado aún el modelo físico ni las firmas de los puertos.
+Javier coordina los cambios comunes. Estos contratos generales constituyen la base aprobada por Javier; los responsables concretarán las firmas y decisiones de implementación en sus planes antes de implementar dependencias entre módulos. Las dependencias de arranque se fijan en requirements.txt por rangos compatibles; no se ha aprobado aún el modelo físico ni las firmas de los puertos.
  
 ## Infraestructura inicial
 
