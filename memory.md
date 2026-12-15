@@ -23,6 +23,7 @@ develop concentra la integración y main se reserva para la entrega estable. Las
 - SDD con revisión de spec.md, plan.md y tasks.md antes de la implementación; TDD con evidencia de RED, GREEN y refactorización cuando corresponda.
 - Una rama por integrante, commits por hitos y revisión cruzada mediante PR hacia develop.
 - Registro de prompts y respuestas por módulo según AGENTS.md, sin código fuente y con decisiones humanas verificables.
+- Documentación del código Python en español siguiendo el estilo Doxygen definido en docs/conventions.md (etiquetas en encabezados, clases, funciones, constantes `## @brief` y separadores de sección), sin instalar Doxygen ni añadir encabezados a `__init__.py` vacíos.
 - Entorno de ejecución local con Docker Compose y servicios api y db.
 
 ## Siguiente etapa
