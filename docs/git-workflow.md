@@ -8,15 +8,15 @@
 | develop | Integración |
 | javier/identity | Usuarios, autenticación y autorización |
 | gustavo/inventory | Productos y stock |
-| integrante/orders | Pedidos y confirmación (nombre provisional) |
+| marco/orders | Pedidos y confirmación |
 
-Una rama permanente por integrante. javier/setup es la única excepción de arranque, para integrar la base común. No crear ramas por archivo, prompt, prueba o refactor. Conservar historial; no force push. La rama provisional de Orders se sustituirá por el nombre del responsable cuando se confirme, sin perder commits.
+Una rama permanente por integrante. javier/setup es la única excepción de arranque, para integrar la base común. No crear ramas por archivo, prompt, prueba o refactor. Conservar historial; no force push. La rama de Orders corresponde a Marco Girotto.
 
 ```mermaid
 flowchart BT
     J[javier/identity] -->|PR| D[develop]
     G[gustavo/inventory] -->|PR| D
-    O[integrante/orders] -->|PR| D
+    O[marco/orders] -->|PR| D
     D -->|PR de entrega| M[main]
 ```
 

@@ -22,3 +22,5 @@ Redacción técnica directa: propósito, decisión, motivo, ejemplo y verificaci
 ## Diseño
 
 Separar responsabilidades, depender de puertos pequeños e inyectar adaptadores. Usar Repository y Adapter cuando resuelvan una necesidad. No crear clases, capas o patrones por formalidad. Toda modificación de nombres o contratos compartidos requiere coordinación.
+
+Los paquetes Python contienen __init__.py vacío mientras no necesiten inicialización explícita. No utilizar .gitkeep en los paquetes. Las dependencias comunes se modifican de forma coordinada en requirements.txt.

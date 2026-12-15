@@ -13,28 +13,35 @@ permissions:
 jobs:
   tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: stockflow_test
+          POSTGRES_USER: stockflow_test
+          POSTGRES_PASSWORD: test-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U stockflow_test -d stockflow_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql+psycopg://stockflow_test:test-only-password@localhost:5432/stockflow_test
+      JWT_SECRET_KEY: test-only-key-not-for-production
+      ADMIN_EMAIL: admin@example.test
+      ADMIN_PASSWORD: test-only-admin-password
     steps:
       - uses: actions/checkout@v4
-      - name: Check baseline and test availability
-        id: baseline
-        shell: bash
-        run: |
-          test -f AGENTS.md
-          test -f specs/constitution.md
-          test -f specs/requirements.md
-          if find tests -type f -name 'test_*.py' -print -quit | grep -q .; then
-            test -s requirements.txt
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::No functional tests yet; only baseline files checked."
-          fi
       - uses: actions/setup-python@v5
-        if: steps.baseline.outputs.ready == 'true'
         with:
           python-version: '3.12'
-      - name: Run tests
-        if: steps.baseline.outputs.ready == 'true'
+      - name: Install dependencies
         run: |
           python -m pip install -r requirements.txt
-          python -m pytest -v
+          python -m pip check
+      - name: Check Python packages
+        run: python -m compileall -q app tests
+      - name: Run tests
+        run: python -m pytest -v
