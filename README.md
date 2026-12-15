@@ -25,11 +25,11 @@ La aplicación se organiza como un monolito modular con arquitectura hexagonal. 
 
 ## Integrantes y módulos
 
-| Integrante | Módulo |
-| --- | --- |
-| Javier Otero | Identity & Access; coordinación técnica |
-| Gustavo (apellido pendiente) | Inventory |
-| Tercer integrante (nombre pendiente) | Orders |
+| Integrante | GitHub | Módulo |
+| --- | --- | --- |
+| Javier Otero | [badjavii](https://github.com/badjavii) | Identity & Access; coordinación técnica |
+| Gustavo Morales | [gusmocex4](https://github.com/gusmocex4) | Inventory |
+| Marco Girotto | [Marco098765](https://github.com/Marco098765) | Orders |
 
 Cada responsable desarrolla la funcionalidad a través de sus componentes, redacta sus especificaciones y verifica sus pruebas. La integración y la defensa son responsabilidad del equipo.
 
