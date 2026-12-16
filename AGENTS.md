@@ -13,7 +13,7 @@ Leer en este orden:
 - No avanzar de etapa sin revisión y autorización humana. Identificar requisitos no funcionales, restricciones y decisiones abiertas; no inventar requisitos ni cambiar convenciones.
 - Para cambios funcionales, escribir pruebas primero, ejecutar RED, implementar lo mínimo, verificar GREEN y refactorizar si hace falta. Informar comandos y resultados reales.
 - El núcleo no importa FastAPI ni infraestructura de persistencia. Respetar los contratos entre módulos; no modificar archivos comunes sin coordinar.
-- Seguir nombres establecidos, documentación en español y código en inglés. Cumplir obligatoriamente la convención de documentación Python estilo Doxygen definida en [convenciones](docs/conventions.md) durante la implementación de los módulos (encabezados, clases, funciones, constantes `## @brief` y separadores, sin documentar métodos triviales ni `__init__.py` vacíos). Aplicar SRP, DIP, ISP, KISS y YAGNI sin añadir patrones innecesarios.
+- Seguir nombres establecidos, documentación en español y código en inglés. Aplicar SRP, DIP, ISP, KISS y YAGNI sin añadir patrones innecesarios.
 - No realizar commits, pushes, merges, cambios de rama o instalaciones no autorizados. No modificar main ni reescribir historial.
 - No versionar secretos, chats completos sin revisión ni datos reales. No cambiar pruebas para ocultar fallos.
 - Responder con cambios, decisiones, resultados y referencias a archivos; no reproducir todo el código. No declarar tareas terminadas sin comprobación.
@@ -35,7 +35,7 @@ Leer el archivo y continuar su numeración; añadir al final, sin modificar entr
 
 ### Redacción y formato
 
-Registrar los prompts con una redacción clara, técnica y concisa, conservando fielmente el propósito, las instrucciones y las restricciones de la solicitud, sin secretos ni código extenso. Documentar en las respuestas los resultados, decisiones y verificaciones reales de forma directa, sin código fuente ni explicaciones innecesarias. Los campos de metadatos se escriben como una lista Markdown para que aparezcan en líneas separadas.
+Registrar la solicitud de forma fiel. Si el texto original es coloquial, extenso o desordenado, normalizar su redacción sin alterar el alcance, las restricciones ni las decisiones del integrante. Identificar expresamente los prompts normalizados como tales; no presentarlos como citas literales. Conservar el original localmente cuando esté disponible. Redactar la respuesta de forma concisa y técnica, sin código fuente. Los campos de metadatos se escriben como una lista Markdown para que aparezcan en líneas separadas.
 
 ```markdown
 ## ID-001. Título breve
@@ -45,10 +45,10 @@ Registrar los prompts con una redacción clara, técnica y concisa, conservando 
 - **Etapa:** análisis / spec / plan / tasks / RED / GREEN / refactor / revisión / configuración inicial
 
 ### Prompt
-Redacción clara, técnica y concisa que conserve fielmente el propósito, las instrucciones y las restricciones de la solicitud, sin secretos ni código extenso.
+Solicitud del integrante, literal o normalizada (indicar cuál), sin secretos ni código extenso.
 
 ### Respuesta
-Resultados, decisiones y verificaciones reales de forma directa, con referencias a archivos o resultados cuando aporten información, sin código fuente ni explicaciones innecesarias.
+Síntesis técnica de la respuesta real: cambios, decisiones y verificaciones, con referencias a archivos o resultados cuando aporten información. No copiar código.
 
 ### Observaciones
 Decisión del integrante si se conoce; de lo contrario, pendiente de revisión.
