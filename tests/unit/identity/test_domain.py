@@ -344,9 +344,10 @@ def test_in_memory_fakes_satisfy_application_ports() -> None:
 
 
 def test_identity_core_has_no_external_framework_imports() -> None:
-    """Comprueba mediante AST que domain y application/ports no importan frameworks."""
+    """Comprueba mediante AST que domain y application no importan frameworks."""
     core_dirs = [
         Path("app/identity/domain"),
+        Path("app/identity/application"),
         Path("app/identity/application/ports"),
     ]
     for directory in core_dirs:

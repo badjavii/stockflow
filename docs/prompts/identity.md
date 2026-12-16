@@ -222,3 +222,43 @@ Se actualizaron la evidencia de `T-ID-02` en `specs/identity/tasks.md` y `specs/
 ### Observaciones
 
 Ajustes de auditoría de `T-ID-02` verificados; pendiente de revisión final y commit por Javier Otero antes de comenzar `T-ID-03`.
+
+---
+
+## ID-010. Implementación TDD de T-ID-03 (Registro e inicialización)
+
+- **Fecha:** 2026-12-16 18:12 -04:00
+- **Agente:** Antigravity (Gemini 4 Hydrogen, RED / GREEN / refactor)
+- **Etapa:** GREEN
+
+### Prompt
+
+Implementar mediante TDD exclusivamente la tarea `T-ID-03` (registro e inicialización) del módulo Identity & Access en `javier/identity`, aplicando la convención Doxygen con autoría de Javier Otero y reutilizando la infraestructura de `T-ID-01` y `T-ID-02`. Desarrollar `Argon2PasswordHasher` (`pwdlib[argon2]` con `PasswordHash.recommended()`), `RegisterCustomer` (rol fijo `CUSTOMER`, sin contraseña en claro ni commits), `BootstrapAdmin` (idempotencia, conservación de UUID/hash ante cambios de contraseña, rechazo controlado de colisiones con `CUSTOMER`, segundo `ADMIN` o cuenta inactiva, y recuperación ante inserciones concurrentes con igual y distinto correo) y `bootstrap_cli.py` (confirmación/reversión transaccional, código de salida y liberación de recursos sin exponer secretos). Reforzar la verificación de propiedad de la instancia PostgreSQL 17 temporal y desechable antes de operaciones destructivas, sin usar `TEST_DATABASE_ISOLATED=1` ni el nombre de la base como garantías suficientes por sí solas. Actualizar `specs/identity/tasks.md`, `specs/identity/README.md` y registrar la interacción como `ID-010` en `docs/prompts/identity.md`, sin iniciar `T-ID-04`, modificar otros módulos ni realizar commits o pushes.
+
+### Respuesta
+
+Se reforzó la guardia de aislamiento en [isolation.py](../../tests/integration/identity/isolation.py), [conftest.py](../../tests/integration/identity/conftest.py) y [test_test_db_isolation.py](../../tests/unit/identity/test_test_db_isolation.py) para exigir un marcador único de ejecución (`TEST_DATABASE_MARKER`) verificado en el comentario de `pg_database` antes de ejecutar migraciones o `TRUNCATE`. En ciclo TDD se implementaron [argon2_hasher.py](../../app/identity/adapters/outbound/argon2_hasher.py), [register_customer.py](../../app/identity/application/register_customer.py), [bootstrap_admin.py](../../app/identity/application/bootstrap_admin.py) y [bootstrap_cli.py](../../app/identity/adapters/inbound/bootstrap_cli.py), junto con sus pruebas en `tests/unit/identity/` y [test_bootstrap_admin_integration.py](../../tests/integration/identity/test_bootstrap_admin_integration.py). En RED se obtuvieron `29 failed, 12 passed in 0.73s`; en GREEN, `.venv/bin/python -m pytest tests/unit/identity/ -v` arrojó `98 passed in 1.34s` y la suite de integración sobre un contenedor PostgreSQL 17 temporal verificado mediante marcador dio `16 passed in 1.90s`. Tras refactorizar el encadenamiento de errores y extender la verificación de independencia a `app/identity/application`, `.venv/bin/python -m pytest tests/unit/ -v` pasó con `180 passed, 7 warnings in 2.08s`, `.venv/bin/python -m pytest -v` sin base de pruebas dio `181 passed, 16 skipped, 7 warnings in 2.10s`, y con PostgreSQL 17 temporal aislado dio `197 passed, 7 warnings in 3.67s`. Se actualizaron `specs/identity/tasks.md` y `specs/identity/README.md` marcando `T-ID-03` como completada.
+
+### Observaciones
+
+Implementación y verificación de `T-ID-03` completadas; pendiente de revisión, auditoría y commit por Javier Otero antes de comenzar `T-ID-04`.
+
+---
+
+## ID-011. Corrección TDD de condición de carrera en BootstrapAdmin y concurrencia de RegisterCustomer (T-ID-03)
+
+- **Fecha:** 2026-12-16 18:31 -04:00
+- **Agente:** Antigravity (Gemini 4 Hydrogen, RED / GREEN / revisión)
+- **Etapa:** revisión
+
+### Prompt
+
+Realizar antes del commit de `T-ID-03` una corrección puntual mediante TDD en `BootstrapAdmin` para resolver la condición de carrera entre `get_by_email()` y `exists_by_role(Role.ADMIN)`: si otro proceso crea el mismo administrador entre ambas consultas, debe resolverse idempotentemente en lugar de generar `AdminBootstrapConflictError`. Escribir una prueba determinista con doble de repositorio que reproduzca exactamente esa secuencia, corregir el comportamiento reconsultando el correo antes de rechazar, conservar la recuperación mediante savepoints y la distinción entre `ADMIN` existente, `CUSTOMER` y errores inesperados, y verificar que un `ADMIN` inactivo siga rechazándose sin modificaciones. Añadir además una prueba de registros concurrentes con `RegisterCustomer` en PostgreSQL aislado verificando que solo se persista un cliente, manteniendo el aislamiento mediante `TEST_DATABASE_MARKER`. Reejecutar unitarias, integración y regresión general, actualizar `specs/identity/tasks.md` y `specs/identity/README.md`, y registrar la revisión como `ID-011` en `docs/prompts/identity.md`, sin modificar `Orders` ni `Inventory`, sin iniciar `T-ID-04` y sin realizar commits o pushes.
+
+### Respuesta
+
+Se añadieron en [test_bootstrap_admin.py](../../tests/unit/identity/test_bootstrap_admin.py) dos pruebas unitarias deterministas mediante doble de repositorio para reproducir la creación concurrente de un `ADMIN` activo e inactivo entre `get_by_email()` y `exists_by_role(Role.ADMIN)` (`2 failed, 15 passed in 0.41s` en fase RED), y en [test_bootstrap_admin_integration.py](../../tests/integration/identity/test_bootstrap_admin_integration.py) la prueba de registros concurrentes de `RegisterCustomer` sobre PostgreSQL 17 aislado. Se corrigió [bootstrap_admin.py](../../app/identity/application/bootstrap_admin.py) para reconsultar `get_by_email` cuando `exists_by_role(Role.ADMIN)` retorna verdadero antes de lanzar `AdminBootstrapConflictError`, preservando savepoints, rechazo sin alteración de `ADMIN` inactivo, colisión con `CUSTOMER` y propagación de errores inesperados. En GREEN y regresión: `.venv/bin/python -m pytest tests/unit/identity/test_bootstrap_admin.py -v` -> `17 passed in 0.44s`; `.venv/bin/python -m pytest tests/unit/identity/ -v` -> `100 passed in 1.52s`; `.venv/bin/python -m pytest tests/unit/ -v` -> `182 passed, 7 warnings in 2.46s`; sobre PostgreSQL 17 temporal aislado con `TEST_DATABASE_MARKER`, `.venv/bin/python -m pytest tests/integration/identity/ -v` -> `17 passed in 2.25s` y `.venv/bin/python -m pytest -v` -> `200 passed, 7 warnings in 4.12s`; sin `TEST_DATABASE_URL`, `.venv/bin/python -m pytest -v` -> `183 passed, 17 skipped, 7 warnings in 2.53s`. Se actualizaron `specs/identity/tasks.md` y `specs/identity/README.md`.
+
+### Observaciones
+
+Corrección puntual de `T-ID-03` verificada y lista para revisión final y commit por Javier Otero antes de comenzar `T-ID-04`.

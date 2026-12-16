@@ -4,10 +4,10 @@
 @author Javier Otero
 @brief Fixtures de PostgreSQL 17 aislado para pruebas de integración de Identity.
 
-@details Exige configuración explícita mediante TEST_DATABASE_URL y
-         TEST_DATABASE_ISOLATED=1, rechaza cualquier coincidencia con la base
-         de desarrollo, evita mutar os.environ["DATABASE_URL"] y garantiza que
-         Alembic y el Engine compartan exactamente la misma conexión aislada.
+@details Exige configuración explícita mediante TEST_DATABASE_URL,
+         TEST_DATABASE_ISOLATED=1 y TEST_DATABASE_MARKER; verifica la
+         pertenencia de la instancia conectada mediante el marcador registrado
+         en PostgreSQL antes de ejecutar migraciones, downgrades o TRUNCATE.
 
 @see specs/identity/plan.md
 @see specs/identity/tasks.md
@@ -26,7 +26,10 @@ from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.infrastructure.database import create_db_engine, create_session_factory
-from tests.integration.identity.isolation import resolve_authorized_test_database_url
+from tests.integration.identity.isolation import (
+    resolve_authorized_test_database_url,
+    verify_ephemeral_database_ownership,
+)
 
 ## @brief Ruta absoluta del proyecto para localizar alembic.ini y .env local.
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -55,6 +58,7 @@ def isolated_test_database_url() -> str:
         resolved = resolve_authorized_test_database_url(
             test_database_url=os.environ.get("TEST_DATABASE_URL"),
             isolated_flag=os.environ.get("TEST_DATABASE_ISOLATED"),
+            test_marker=os.environ.get("TEST_DATABASE_MARKER"),
             dev_database_url=os.environ.get("DATABASE_URL"),
             dotenv_database_url=_read_dotenv_database_url(),
         )
@@ -63,7 +67,8 @@ def isolated_test_database_url() -> str:
 
     if resolved is None:
         pytest.skip(
-            "Pruebas de integración omitidas: configure TEST_DATABASE_URL y TEST_DATABASE_ISOLATED=1."
+            "Pruebas de integración omitidas: configure TEST_DATABASE_URL, "
+            "TEST_DATABASE_ISOLATED=1 y TEST_DATABASE_MARKER."
         )
     return resolved
 
@@ -87,24 +92,33 @@ def pg_engine(
     alembic_config: Config,
 ) -> Iterator[Engine]:
     """
-    @brief Provee Engine conectado al PostgreSQL 17 aislado tras verificar aislamiento en vivo.
+    @brief Provee Engine conectado al PostgreSQL 17 temporal tras verificar su marcador.
 
     @param isolated_test_database_url URL temporal verificada.
     @param alembic_config Configuración Alembic ligada exactamente a la misma URL.
     @return Engine SQLAlchemy listo para las pruebas del módulo.
     """
+    expected_marker = os.environ.get("TEST_DATABASE_MARKER", "")
     engine = create_db_engine(isolated_test_database_url)
     try:
         with engine.connect() as conn:
-            current_db = conn.execute(text("SELECT current_database()")).scalar_one()
-        if str(current_db).lower() in {"stockflow", "postgres", "template0", "template1"}:
-            pytest.fail(
-                "La instancia conectada corresponde a una base reservada o de desarrollo.",
-                pytrace=False,
+            row = conn.execute(
+                text(
+                    "SELECT current_database(), "
+                    "pg_catalog.shobj_description(d.oid, 'pg_database') "
+                    "FROM pg_database d WHERE d.datname = current_database()"
+                )
+            ).one()
+            verify_ephemeral_database_ownership(
+                current_database=str(row[0]),
+                database_comment=row[1],
+                expected_marker=expected_marker,
             )
 
         command.upgrade(alembic_config, "head")
         yield engine
+    except ValueError as exc:
+        pytest.fail(str(exc), pytrace=False)
     finally:
         engine.dispose()
 

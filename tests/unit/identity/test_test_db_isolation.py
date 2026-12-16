@@ -15,7 +15,11 @@ from pathlib import Path
 from alembic.config import Config
 import pytest
 
-from tests.integration.identity.isolation import resolve_authorized_test_database_url
+from tests.integration.identity.isolation import (
+    format_ephemeral_database_comment,
+    resolve_authorized_test_database_url,
+    verify_ephemeral_database_ownership,
+)
 
 
 # ============================================================
@@ -55,6 +59,7 @@ def test_missing_or_unauthorized_test_db_returns_none_without_falling_back_to_da
         resolve_authorized_test_database_url(
             test_database_url=None,
             isolated_flag="1",
+            test_marker="marker-123",
             dev_database_url=dev_url,
         )
         is None
@@ -63,6 +68,7 @@ def test_missing_or_unauthorized_test_db_returns_none_without_falling_back_to_da
         resolve_authorized_test_database_url(
             test_database_url="",
             isolated_flag="1",
+            test_marker="marker-123",
             dev_database_url=dev_url,
         )
         is None
@@ -71,6 +77,16 @@ def test_missing_or_unauthorized_test_db_returns_none_without_falling_back_to_da
         resolve_authorized_test_database_url(
             test_database_url="postgresql+psycopg://testuser:testpass@127.0.0.1:55432/stockflow_test",
             isolated_flag=None,
+            test_marker="marker-123",
+            dev_database_url=dev_url,
+        )
+        is None
+    )
+    assert (
+        resolve_authorized_test_database_url(
+            test_database_url="postgresql+psycopg://testuser:testpass@127.0.0.1:55432/stockflow_test",
+            isolated_flag="1",
+            test_marker=None,
             dev_database_url=dev_url,
         )
         is None
@@ -98,6 +114,7 @@ def test_rejects_test_database_url_targeting_dev_or_shared_databases(
         resolve_authorized_test_database_url(
             test_database_url=unsafe_test_url,
             isolated_flag="1",
+            test_marker="marker-123",
             dev_database_url=dev_url,
         )
 
@@ -110,9 +127,33 @@ def test_accepts_isolated_test_database_url_distinct_from_dev() -> None:
     resolved = resolve_authorized_test_database_url(
         test_database_url=test_url,
         isolated_flag="1",
+        test_marker="marker-123",
         dev_database_url=dev_url,
     )
     assert resolved == test_url
+
+
+def test_verify_ephemeral_database_ownership_requires_matching_marker() -> None:
+    """Rechaza bases externas sin el marcador único del entorno temporal."""
+    verify_ephemeral_database_ownership(
+        current_database="stockflow_test",
+        database_comment=format_ephemeral_database_comment("run-abc-123"),
+        expected_marker="run-abc-123",
+    )
+
+    with pytest.raises(ValueError):
+        verify_ephemeral_database_ownership(
+            current_database="stockflow_test",
+            database_comment=None,
+            expected_marker="run-abc-123",
+        )
+
+    with pytest.raises(ValueError):
+        verify_ephemeral_database_ownership(
+            current_database="stockflow_test",
+            database_comment=format_ephemeral_database_comment("other-run"),
+            expected_marker="run-abc-123",
+        )
 
 
 def test_alembic_config_url_takes_precedence_over_database_url_env(

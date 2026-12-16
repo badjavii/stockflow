@@ -114,9 +114,9 @@ Estado: aprobada para ejecución secuencial. Basado en [spec.md](spec.md) y [pla
 
 ## T-ID-03. Registro e inicialización
 
-- [ ] Completada
+- [x] Completada
 
-**Estado de ejecución:** Pendiente.
+**Estado de ejecución:** Completada. Verificada con pruebas unitarias e integración en PostgreSQL 17 temporal aislado y regresión completa de la suite.
 
 **Objetivo:** Implementar el adaptador de hashing Argon2, los casos de uso `RegisterCustomer` y `BootstrapAdmin` y el procedimiento explícito de inicialización administrativa posterior a migraciones, asegurando registro exclusivo `CUSTOMER`, unicidad de correo e idempotencia y seguridad ante concurrencia en el bootstrap.
 
@@ -146,7 +146,18 @@ Estado: aprobada para ejecución secuencial. Basado en [spec.md](spec.md) y [pla
 **Criterios de verificación:**
 - Ciclo TDD ejecutado para unitarias (`tests/unit/identity/`) sin PostgreSQL e integración (`tests/integration/identity/test_bootstrap_admin_integration.py`) con PostgreSQL aislado, más regresión de tareas previas.
 
-**Evidencia TDD:** Pendiente hasta ejecutar.
+**Evidencia TDD:**
+- **RED:** Tras crear esqueletos mínimos (`NotImplementedError`), las pruebas en `tests/unit/identity/test_argon2_hasher.py`, `tests/unit/identity/test_register_customer.py`, `tests/unit/identity/test_bootstrap_admin.py` y `tests/unit/identity/test_test_db_isolation.py` fallaron según lo esperado: `.venv/bin/python -m pytest tests/unit/identity/test_argon2_hasher.py tests/unit/identity/test_register_customer.py tests/unit/identity/test_bootstrap_admin.py tests/unit/identity/test_test_db_isolation.py -v` -> `29 failed, 12 passed in 0.73s` (12 aprobadas correspondieron a las pruebas previas de aislamiento de BD de `test_test_db_isolation.py`).
+- **GREEN (unitarias):** Implementados `Argon2PasswordHasher`, `RegisterCustomer`, `BootstrapAdmin`, `BootstrapAdminResult`, `run_bootstrap` (`bootstrap_cli.py`) y el marcador único de aislamiento `TEST_DATABASE_MARKER` (`tests/integration/identity/isolation.py` y `conftest.py`). Ejecución de `.venv/bin/python -m pytest tests/unit/identity/ -v` -> `98 passed in 1.34s`.
+- **GREEN (integración PostgreSQL 17 aislado):** Con instancia temporal y desechable `stockflow-pg17-test` marcada en `pg_database` con `TEST_DATABASE_MARKER`: `TEST_DATABASE_URL=... TEST_DATABASE_ISOLATED=1 TEST_DATABASE_MARKER=... .venv/bin/python -m pytest tests/integration/identity/ -v` -> `16 passed in 1.90s` (cubre persistencia real, idempotencia de bootstrap, conservación de credenciales/UUID, rechazo de colisión con `CUSTOMER`, segundo `ADMIN`, `ADMIN` inactivo, concurrencia simultánea con igual y distinto correo, commit/rollback en `bootstrap_cli` y verificación del marcador temporal antes de `upgrade`/`TRUNCATE`).
+- **REFACTOR y REGRESIÓN:** Se refinó el encadenamiento de `InvalidEmailError` (`from None`) en `bootstrap_admin.py` y se extendió la verificación de independencia del núcleo a `app/identity/application` en `test_domain.py`. Regresión inicial:
+  - `.venv/bin/python -m pytest tests/unit/ -v` -> `180 passed, 7 warnings in 2.08s` (`98` de Identity + `82` de Orders; los 7 warnings son preexistentes en `app/orders/` y `TestClient`).
+  - `.venv/bin/python -m pytest -v` (sin `TEST_DATABASE_URL`) -> `181 passed, 16 skipped, 7 warnings in 2.10s`.
+  - `.venv/bin/python -m pytest -v` (con PostgreSQL 17 temporal y `TEST_DATABASE_MARKER`) -> `197 passed, 7 warnings in 3.67s`.
+- **REVISIÓN POST-AUDITORÍA (TDD carrera `get_by_email` / `exists_by_role` y concurrencia de `RegisterCustomer`):**
+  - **RED:** Pruebas deterministas añadidas en `tests/unit/identity/test_bootstrap_admin.py` (creación concurrente de `ADMIN` activo e inactivo entre `get_by_email` y `exists_by_role(Role.ADMIN)`) y prueba de registro concurrente de clientes en `tests/integration/identity/test_bootstrap_admin_integration.py`. Ejecución RED: `.venv/bin/python -m pytest tests/unit/identity/test_bootstrap_admin.py -v` -> `2 failed, 15 passed in 0.41s`.
+  - **GREEN (corrección):** Reconsulta de `get_by_email` en `BootstrapAdmin.execute` cuando `exists_by_role(Role.ADMIN)` retorna verdadero antes de lanzar `AdminBootstrapConflictError`, conservando savepoints, rechazo sin modificaciones de `ADMIN` inactivo y distinción de colisión con `CUSTOMER` u otro `ADMIN`. Verificación: `.venv/bin/python -m pytest tests/unit/identity/test_bootstrap_admin.py -v` -> `17 passed in 0.44s`; `.venv/bin/python -m pytest tests/unit/identity/ -v` -> `100 passed in 1.52s`; `.venv/bin/python -m pytest tests/unit/ -v` -> `182 passed, 7 warnings in 2.46s`.
+  - **INTEGRACIÓN Y REGRESIÓN FINAL:** Con contenedor PostgreSQL 17 temporal aislado y marcador `TEST_DATABASE_MARKER` (`5514261a-8f68-4f95-9460-d9b81c21e178`), `.venv/bin/python -m pytest tests/integration/identity/ -v` -> `17 passed in 2.25s`; `.venv/bin/python -m pytest -v` (con PostgreSQL 17 temporal aislado) -> `200 passed, 7 warnings in 4.12s`; `.venv/bin/python -m pytest -v` (sin `TEST_DATABASE_URL`, tras detener la instancia temporal) -> `183 passed, 17 skipped, 7 warnings in 2.53s`.
 
 ---
 
