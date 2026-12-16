@@ -23,7 +23,7 @@ Devolver 200 con el pedido CONFIRMED tras confirmar la transacción. Conservar 4
 
 ## 3. Patrones y decisiones de diseño
 
-El adaptador consumidor traduce los errores de Inventory a `InsufficientStockError` y `ProductNotFoundError` de Orders. El segundo carece de traducción HTTP en el router actual. Mantenerlo diferenciado y verificar la reversión sin asignarle un código nuevo hasta acordarlo con Orders.
+El adaptador consumidor traduce los errores de Inventory a `InsufficientStockError` y `ProductNotFoundError` de Orders. Ambos producen HTTP 422. Para producto ausente devolver el detalle `Product unavailable` y revertir la operación completa.
 
 Las reservas se mantienen en memoria solo durante la transacción, con una instancia por operación. Consolidar los ítems antes de reservar para que dos líneas iguales sumen sus cantidades. Consumir cada reserva una vez al descontar y descartar el registro al terminar, incluso ante excepciones. No crear tablas de reservas.
 

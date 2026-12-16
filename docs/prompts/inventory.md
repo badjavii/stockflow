@@ -333,3 +333,18 @@ Se verificó en el remoto el commit a69f1e8 de las fases 1 a 4. Se implementaron
 
 ### Observaciones
 T-INV-14 pendiente del verificador de Identity. La fase 5 no se publicó.
+
+## INV-023. Publicación de fase 5 y confirmación transaccional
+
+- **Fecha:** 2026-12-16 16:27 -04:00
+- **Agente:** Codex
+- **Etapa:** GREEN
+
+### Prompt
+Publicar el avance y continuar con la fase 6. Responder 422 cuando un producto del pedido ya no esté disponible.
+
+### Respuesta
+Se verificó el commit 83e92d5 en origin/gustavo/inventory. T-INV-08 integra confirmación, bloqueo y descuento en una transacción. RED con cinco fallos y GREEN con 117 pruebas y 19 subpruebas aprobadas en PostgreSQL 17, con 48 advertencias. Se comprobó la reversión ante fallo de commit y se registró el contrato 422.
+
+### Observaciones
+Fase 6 local sin publicar. Pendientes T-INV-09 y la aceptación con Identity de T-INV-14.

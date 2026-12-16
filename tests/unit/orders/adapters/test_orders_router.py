@@ -29,6 +29,7 @@ app = FastAPI()
 app.include_router(orders_http.router)
 app.include_router(orders_http.items_router)
 app.dependency_overrides[orders_http.customer_id] = lambda: orders_http.get_current_user_id()
+app.dependency_overrides[orders_http.confirmation_use_case] = orders_http.get_confirm_order_use_case
 app.dependency_overrides[orders_http.item_use_case] = orders_http.get_add_item_use_case
 
 

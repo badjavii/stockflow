@@ -48,7 +48,7 @@ El saldo disponible es un entero no negativo. La demanda por producto es la suma
 | `release` | Producto y cantidad | Libera la reserva del par sin incrementar el saldo persistido. |
 | `deduct_stock` | Lista de pares de producto y cantidad | Descuenta el conjunto completo o falla sin cambios parciales. No devuelve saldos. |
 
-Orders invoca `deduct_stock` una vez. Las reservas internas terminan con la transacción. El puerto distingue `InsufficientStockError` (HTTP 422) de `ProductNotFoundError`. El adaptador HTTP actual carece de traducción específica para un producto ausente durante la confirmación. En ambos casos se exige revertir la operación.
+Orders invoca `deduct_stock` una vez. Las reservas internas terminan con la transacción. El puerto distingue `InsufficientStockError` (HTTP 422) de `ProductNotFoundError`. Un producto ausente devuelve HTTP 422 con el detalle `Product unavailable`. En ambos casos se exige revertir la operación.
 
 ### Atomicidad y concurrencia
 
@@ -64,4 +64,4 @@ La transacción PostgreSQL protege el pedido frente a cambios concurrentes y blo
 
 ## Estado de integración
 
-Orders verifica la propiedad y usa un adaptador en memoria que simula el descuento mediante reservas. La autorización JWT por perfil, el descuento persistente, la transacción compartida y las garantías concurrentes en PostgreSQL siguen pendientes de implementación y verificación.
+Orders verifica la propiedad y comparte una transacción PostgreSQL con Inventory. El verificador de JWT se inyecta en pruebas. Quedan pendientes la integración con Identity y las pruebas concurrentes de confirmación y recuperación.

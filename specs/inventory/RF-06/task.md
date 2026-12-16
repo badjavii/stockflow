@@ -74,7 +74,7 @@ Tercer bloque. Requiere el catálogo y la consulta de disponibilidad. Las rutas 
 
 ## T-INV-08. Confirmación integrada
 
-- [ ] Completada
+- [x] Completada
 
 **Capa:** Aplicación y adaptadores de Orders
 
@@ -90,9 +90,9 @@ Tercer bloque. Requiere el catálogo y la consulta de disponibilidad. Las rutas 
 
 **Resultado esperado:** Solo tras el commit se devuelve 200 con CONFIRMED. El total se deriva de precios e impuestos originales.
 
-**Criterio de verificación:** Verificar 400, 409, 403, 401, 422 y 404 según la causa. Ante producto ausente exigir reversión sin inventar un código HTTP.
+**Criterio de verificación:** Verificar 400, 409, 403, 401, 422 y 404 según la causa. Ante producto ausente verificar HTTP 422 y reversión completa.
 
-**Evidencia TDD:** Pendiente. Registrar RED, GREEN, refactorización si aplica y regresión con comandos, resultados y referencias reales.
+**Evidencia TDD:** RED con cinco fallos en test_confirmation.py al faltar la ruta registrada. GREEN y regresión en PostgreSQL 17 con `python -m pytest -q -p no:cacheprovider --tb=short --disable-warnings`, 117 pruebas y 19 subpruebas aprobadas, 48 advertencias. Se verificaron 422 por producto ausente, 409 por repetición y reversión ante fallo diferido al confirmar la transacción. JWT firmados en pruebas.
 
 ## T-INV-09. Concurrencia y recuperación
 
