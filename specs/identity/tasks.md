@@ -215,9 +215,9 @@ Estado: aprobada para ejecución secuencial. Basado en [spec.md](spec.md) y [pla
 
 ## T-ID-05. Integración y verificación
 
-- [ ] Completada
+- [x] Completada
 
-**Estado de ejecución:** Pendiente.
+**Estado de ejecución:** Completada. Verificada con pruebas HTTP sobre FastAPI `TestClient` + PostgreSQL 17 aislado, verificación real de arranque y persistencia tras reinicio en Docker Compose (`stockflow-id-verify`), comprobación de Alembic y regresión completa de la suite.
 
 **Objetivo:** Exponer la API HTTP de Identity (`POST /auth/register`, `POST /auth/token`), proveer las dependencias consumibles por otros módulos (`get_current_user`, `require_admin`, `require_customer`), registrar centralizadamente el router en `app/main.py`, configurar la secuencia de arranque en Docker Compose y verificar todo el módulo end-to-end mediante pruebas HTTP, de seguridad, de reinicio y regresión.
 
@@ -250,7 +250,24 @@ Estado: aprobada para ejecución secuencial. Basado en [spec.md](spec.md) y [pla
 - Ejecución completa de `python -m pytest tests/unit/identity/ tests/integration/identity/ -v` y regresión total de pruebas existentes (`python -m pytest -v`).
 - Arranque y prueba de persistencia tras reinicio con `docker compose up --build -d` y `docker compose restart`.
 
-**Evidencia TDD:** Pendiente hasta ejecutar.
+**Evidencia TDD:**
+- **RED:** Tras crear los esqueletos HTTP iniciales (`schemas.py`, `error_handlers.py`, `dependencies.py`, `router.py` y `create_app()` en `app/main.py`) y la suite [test_auth_http.py](../../tests/integration/identity/test_auth_http.py) contra PostgreSQL 17 temporal marcado con `TEST_DATABASE_MARKER` (`28055414-8f07-4853-b393-844c99a0a5f0`), las 14 pruebas HTTP fallaron según lo esperado: `.venv/bin/python -m pytest tests/integration/identity/test_auth_http.py -v` -> `14 failed, 1 warning in 1.50s`.
+- **GREEN HTTP y regresión inicial:** Implementados `schemas.py`, `error_handlers.py` (traducción estándar `detail`, `WWW-Authenticate: Bearer` en `401`, sanitización estricta de `RequestValidationError` omitiendo `input`/`ctx`/nombres cliente en `extra_forbidden`, HTTP `500` genérico), `dependencies.py` (`OAuth2PasswordBearer`, `Settings` y `Engine` únicos por `app.state`, `Session` aislada por petición, `get_current_user`, `require_admin`, `require_customer`), `router.py` (`POST /auth/register` confirmando `commit()` previo a `201`, `POST /auth/token` con `Cache-Control: no-store` y `Pragma: no-cache`), `app/main.py` (`lifespan` + router + `/health`), `app/infrastructure/wait_for_db.py`, `docker-compose.yml` y `.env.example`:
+  - `.venv/bin/python -m pytest tests/integration/identity/test_auth_http.py -v` (PostgreSQL 17 aislado) -> `14 passed, 1 warning in 2.19s`.
+  - `.venv/bin/python -m pytest tests/unit/identity/ tests/integration/identity/ -v` (PostgreSQL 17 aislado) -> `185 passed, 1 warning in 7.27s`.
+  - `.venv/bin/python -m pytest -v` (suite completa con PostgreSQL 17 aislado) -> `268 passed, 7 warnings in 6.73s` (`185` de Identity + `82` de Orders + `1` de `/health`).
+  - `.venv/bin/alembic heads` -> `b21ee5d4c351 (head)`; `.venv/bin/alembic check` (sobre PostgreSQL 17 migrado) -> `No new upgrade operations detected.`
+- **Verificación real Docker Compose y persistencia tras reinicio (`stockflow-id-verify`):** Con entorno separado (`docker compose -p stockflow-id-verify --env-file /tmp/stockflow-compose-verify.env up --build -d --wait db api`), puerto `18000`, volumen dedicado y clave JWT aleatoria:
+  - Arranque inicial ejecutó `wait_for_db`, `alembic upgrade head` (`000000000000 -> 508bfd71d702 -> b21ee5d4c351`), `bootstrap_cli` (`Bootstrap ADMIN completado: cuenta creada.`) y `uvicorn app.main:app` hasta estado `healthy`.
+  - Disponibles `GET /health` (`200`), `GET /docs` (`200`), `GET /openapi.json` (`/health`, `/auth/register`, `/auth/token`), `POST /auth/register` (`201`) y `POST /auth/token` (`200`) para `ADMIN` y `CUSTOMER`.
+  - Tras `docker compose -p stockflow-id-verify ... restart db api`, `bootstrap_cli` resolvió idempotente (`Bootstrap ADMIN completado: cuenta existente preservada.`), conservándose exactamente los UUIDs (`5e6fc180-f107-4e1f-8b7d-fb6a839b98e1` para `ADMIN` y `34f84598-8ad6-4c87-b49a-02a0fe586bfc` para `CUSTOMER`), hashes Argon2id intactos y login HTTP `200` posterior para ambas cuentas; limpieza final ejecutada exclusivamente sobre `stockflow-id-verify`.
+- **Regresión sin BD externa tras limpieza:** `.venv/bin/python -m pytest tests/unit/ -v` -> `236 passed, 7 warnings in 2.93s`; `.venv/bin/python -m pytest -v` (sin `TEST_DATABASE_URL`) -> `237 passed, 31 skipped, 7 warnings in 3.11s` (`31` omitidas requieren `TEST_DATABASE_URL` con marcador temporal).
+- **REVISIÓN FINAL DE SEGURIDAD, CALIDAD Y PORTABILIDAD DOCKER (TDD):**
+  - **RED:** Creadas [test_inbound_security_unit.py](../../tests/unit/identity/test_inbound_security_unit.py) y ampliada [test_auth_http.py](../../tests/integration/identity/test_auth_http.py) (protección de secretos en `caplog` y `ServerErrorMiddleware`, cambio real de perfil en PostgreSQL respetando `uq_users_single_admin`, factoría instrumentada para sesiones independientes y `dispose()` del `Engine`, coherencia de drivers PostgreSQL y `SecretStr` en `RegisterRequest`). Ejecución RED: `.venv/bin/python -m pytest tests/unit/identity/test_inbound_security_unit.py -v` -> `15 failed in 0.67s`; y en HTTP sobre PostgreSQL 17 marcado (`3b3f88b1-f6f2-42a9-9af9-fa0e96c3dd49`), `.venv/bin/python -m pytest tests/integration/identity/test_auth_http.py -k "test_register_commit_failure" -v` -> `1 failed, 13 deselected, 1 warning in 0.70s`.
+  - **GREEN y ajustes aplicados:** Encapsulada la contraseña de `RegisterRequest` con `SecretStr` preservando su contenido exacto; mensajes públicos fijos en `_PUBLIC_IDENTITY_ERROR_MESSAGES` y `SanitizedExceptionMiddleware` (`SanitizedServerError` sin encadenamiento) junto a `disable_existing_loggers=False` en `alembic/env.py`; `build_psycopg_dsn()` y `SUPPORTED_POSTGRES_DRIVERS` (`postgres`, `postgresql`, `postgresql+psycopg`, `postgresql+psycopg2`) compartidos entre `config.py`, `database.py` y `wait_for_db.py`, imprimiendo solo el tipo de excepción ante fallos.
+  - **Verificación sobre PostgreSQL 17 temporal (`TEST_DATABASE_MARKER=3b3f88b1-f6f2-42a9-9af9-fa0e96c3dd49`):** `.venv/bin/python -m pytest tests/unit/identity/test_inbound_security_unit.py -v` -> `16 passed in 0.55s`; `.venv/bin/python -m pytest tests/integration/identity/test_auth_http.py -v` -> `14 passed, 1 warning in 2.92s`; suite general completa `.venv/bin/python -m pytest -v` -> `284 passed, 7 warnings in 7.29s`.
+  - **Portabilidad Docker sin bind mount y bloqueo ante fallo (`stockflow-id-nobind`):** Con override temporal `volumes: !reset []` (`[]` montajes en `api`), la imagen ejecutó `wait_for_db`, migraciones, `bootstrap_cli` y API sirviendo `/health` (`200`), `/docs` (`200`), `/auth/register` (`201`) y `/auth/token` (`200`); con `ADMIN_PASSWORD=too-short-pass`, `bootstrap_cli` falló con código `1` sin exponer la contraseña e impidió el arranque de `uvicorn`. Recursos temporales eliminados sin alterar contenedores ni volúmenes previos.
+  - **Regresión final sin BD externa:** `.venv/bin/python -m pytest tests/unit/ -v` -> `252 passed, 7 warnings in 2.68s`; `.venv/bin/python -m pytest -v` (sin `TEST_DATABASE_URL`) -> `253 passed, 31 skipped, 7 warnings in 2.84s`.
 
 ---
 

@@ -23,9 +23,10 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 from sqlalchemy import Engine, create_engine
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-from app.infrastructure.config import get_database_settings
+from app.infrastructure.config import SUPPORTED_POSTGRES_DRIVERS, get_database_settings
 
 
 # ============================================================
@@ -41,18 +42,23 @@ class Base(DeclarativeBase):
 
 def normalize_sqlalchemy_database_url(database_url: str) -> str:
     """
-    @brief Normaliza una URL PostgreSQL sin driver explícito hacia psycopg 3.
+    @brief Normaliza URLs PostgreSQL admitidas manteniendo coherencia de drivers SQLAlchemy.
 
     @param database_url Cadena de conexión PostgreSQL configurada en entorno.
 
-    @return Cadena de conexión compatible con SQLAlchemy 2 y psycopg 3.
+    @return Cadena de conexión compatible con los drivers PostgreSQL instalados.
+
+    @exception ValueError Si la URL no corresponde a un driver PostgreSQL admitido.
     """
     cleaned = database_url.strip()
-    if cleaned.startswith("postgres://"):
-        return "postgresql+psycopg://" + cleaned.removeprefix("postgres://")
-    if cleaned.startswith("postgresql://"):
-        return "postgresql+psycopg://" + cleaned.removeprefix("postgresql://")
-    return cleaned
+    parsed = make_url(cleaned)
+    if parsed.get_backend_name() not in ("postgres", "postgresql") or (
+        parsed.drivername not in SUPPORTED_POSTGRES_DRIVERS
+    ):
+        raise ValueError("Driver PostgreSQL no soportado en DATABASE_URL.")
+    if parsed.drivername in ("postgres", "postgresql"):
+        return parsed.set(drivername="postgresql+psycopg").render_as_string(hide_password=False)
+    return parsed.render_as_string(hide_password=False)
 
 
 def resolve_alembic_database_url(

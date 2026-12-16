@@ -37,6 +37,16 @@ REQUIRED_JWT_ALGORITHM = "HS256"
 ## @brief Duración predeterminada de tokens de acceso, en minutos.
 DEFAULT_JWT_EXPIRE_MINUTES = 60
 
+## @brief Esquemas y drivers PostgreSQL soportados en configuración, SQLAlchemy y wait_for_db.
+SUPPORTED_POSTGRES_DRIVERS = frozenset(
+    {
+        "postgres",
+        "postgresql",
+        "postgresql+psycopg",
+        "postgresql+psycopg2",
+    }
+)
+
 
 # ============================================================
 # Modelos de configuración y fábricas bajo demanda
@@ -71,8 +81,15 @@ class DatabaseSettings(BaseSettings):
         except (ArgumentError, ValueError) as exc:
             raise ValueError("DATABASE_URL debe ser una URL válida de PostgreSQL.") from exc
 
-        if parsed.get_backend_name() != "postgresql" or not parsed.host or not parsed.database:
-            raise ValueError("DATABASE_URL debe incluir backend PostgreSQL, host y base de datos.")
+        if (
+            parsed.get_backend_name() not in ("postgres", "postgresql")
+            or parsed.drivername not in SUPPORTED_POSTGRES_DRIVERS
+            or not parsed.host
+            or not parsed.database
+        ):
+            raise ValueError(
+                "DATABASE_URL debe usar un driver PostgreSQL soportado con host y base de datos."
+            )
         return SecretStr(raw)
 
     @property

@@ -1,11 +1,57 @@
-"""Punto de entrada HTTP de StockFlow."""
+# ============================================================
+"""
+@file app/main.py
+@author Javier Otero
+@brief Punto de entrada HTTP centralizado de StockFlow.
+
+@details Construye la aplicación FastAPI, conserva el endpoint /health,
+         registra los manejadores globales de errores y los enrutadores de
+         los módulos y libera el Engine SQLAlchemy compartido durante el cierre.
+
+@see specs/identity/plan.md
+@see docs/architecture.md
+"""
+# ============================================================
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+import threading
 
 from fastapi import FastAPI
 
-app = FastAPI(title="StockFlow")
+from app.identity.adapters.inbound.error_handlers import register_identity_error_handlers
+from app.identity.adapters.inbound.router import router as identity_router
 
 
-@app.get("/health", tags=["system"])
-def health() -> dict[str, str]:
-    """Comprueba que el proceso HTTP responde; no comprueba la base de datos."""
-    return {"status": "ok"}
+@asynccontextmanager
+async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
+    """Gestiona sincronización de estado perezoso y liberación limpia del Engine."""
+    application.state._state_lock = threading.Lock()
+    try:
+        yield
+    finally:
+        engine = getattr(application.state, "db_engine", None)
+        owns_engine = getattr(application.state, "_owns_db_engine", False)
+        if engine is not None and owns_engine:
+            engine.dispose()
+
+
+def create_app() -> FastAPI:
+    """
+    @brief Crea y configura una instancia FastAPI de StockFlow lista para servir HTTP.
+
+    @return Instancia FastAPI con /health, manejadores de error y routers registrados.
+    """
+    application = FastAPI(title="StockFlow", lifespan=_lifespan)
+    register_identity_error_handlers(application)
+
+    @application.get("/health", tags=["system"])
+    def health() -> dict[str, str]:
+        """Comprueba que el proceso HTTP responde; no comprueba la base de datos."""
+        return {"status": "ok"}
+
+    application.include_router(identity_router)
+    return application
+
+
+app = create_app()

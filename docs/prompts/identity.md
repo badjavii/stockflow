@@ -302,3 +302,43 @@ Se añadieron las pruebas correspondientes en [test_jwt_token_service.py](../../
 ### Observaciones
 
 Ajustes defensivos de `T-ID-04` verificados; pendiente de revisión final y commit por Javier Otero antes de comenzar `T-ID-05`.
+
+---
+
+## ID-014. Implementación TDD de T-ID-05 (Integración HTTP, Docker Compose y verificación final)
+
+- **Fecha:** 2026-12-16 18:51 -04:00
+- **Agente:** Antigravity (Gemini 4 Hydrogen, RED / GREEN / refactor / verificación)
+- **Etapa:** GREEN
+
+### Prompt
+
+Completar mediante TDD la tarea `T-ID-05` de Identity & Access en `javier/identity`: implementar [schemas.py](../../app/identity/adapters/inbound/schemas.py) (`ConfigDict(extra="forbid")`), [dependencies.py](../../app/identity/adapters/inbound/dependencies.py) (`OAuth2PasswordBearer`, `Settings` y `Engine` únicos por aplicación, sesión aislada por solicitud, `get_current_user`, `require_admin`, `require_customer`), [error_handlers.py](../../app/identity/adapters/inbound/error_handlers.py) (`detail`, `WWW-Authenticate: Bearer` en `401`, sanitización de `RequestValidationError` y HTTP `500` genérico sin filtrar contraseñas, hashes, tokens, claves cliente ni secretos), [router.py](../../app/identity/adapters/inbound/router.py) (`POST /auth/register` confirmando `commit()` previo a `201` y `POST /auth/token` con no caché), registro centralizado en [app/main.py](../../app/main.py) conservando `/health`, y secuencia de arranque en [docker-compose.yml](../../docker-compose.yml) y [.env.example](../../.env.example). Verificar con [test_auth_http.py](../../tests/integration/identity/test_auth_http.py) sobre PostgreSQL 17 aislado con `TEST_DATABASE_MARKER`, comprobar Alembic (`heads` y `check`), aprobar los 20 criterios `CA-ID-01` a `CA-ID-20` y validar construcción, arranque, reinicio idempotente y persistencia real en un proyecto Docker Compose separado eliminando únicamente los recursos temporales. Actualizar `specs/identity/tasks.md`, `specs/identity/README.md` y registrar como `ID-014`, sin modificar Orders ni Inventory ni realizar commits o pushes.
+
+### Respuesta
+
+Se implementaron los esquemas, manejadores de error sanitizados, dependencias de seguridad y router HTTP de Identity, se integraron junto a `lifespan` en [app/main.py](../../app/main.py), se añadió [wait_for_db.py](../../app/infrastructure/wait_for_db.py) y se configuró la secuencia `wait_for_db` -> `alembic upgrade head` -> `bootstrap_cli` -> `uvicorn` en [docker-compose.yml](../../docker-compose.yml), actualizando [.env.example](../../.env.example). En RED, `.venv/bin/python -m pytest tests/integration/identity/test_auth_http.py -v` sobre PostgreSQL 17 temporal marcado dio `14 failed, 1 warning in 1.50s`. En GREEN y regresión sobre PostgreSQL 17 temporal (`TEST_DATABASE_MARKER`): [test_auth_http.py](../../tests/integration/identity/test_auth_http.py) obtuvo `14 passed, 1 warning in 2.19s`; `tests/unit/identity/ tests/integration/identity/` alcanzó `185 passed, 1 warning in 7.27s`; la suite general `.venv/bin/python -m pytest -v` dio `268 passed, 7 warnings in 6.73s`; y `.venv/bin/alembic heads` (`b21ee5d4c351`) junto con `.venv/bin/alembic check` (`No new upgrade operations detected.`) resultaron limpios. En el entorno Docker Compose aislado `stockflow-id-verify` (puerto `18000`) se comprobó construcción, migración, creación del `ADMIN`, `/health`, `/docs`, `/auth/register`, `/auth/token` e idempotencia tras `docker compose restart db api` conservando UUIDs, hashes Argon2id y acceso HTTP `200`, eliminando luego únicamente dicho stack temporal. Tras detener las instancias temporales, `.venv/bin/python -m pytest tests/unit/ -v` dio `236 passed, 7 warnings in 2.93s` y `.venv/bin/python -m pytest -v` sin `TEST_DATABASE_URL` dio `237 passed, 31 skipped, 7 warnings in 3.11s`. Se marcaron `T-ID-05` como completada en `specs/identity/tasks.md` y las instrucciones de ejecución en `specs/identity/README.md`.
+
+### Observaciones
+
+Módulo Identity & Access (`T-ID-01` a `T-ID-05`) completado y verificado frente a los criterios `CA-ID-01` a `CA-ID-20`; pendiente de auditoría final e integración hacia `develop` bajo autorización de Javier Otero.
+
+---
+
+## ID-015. Ajustes finales TDD de seguridad, calidad de pruebas y portabilidad Docker
+
+- **Fecha:** 2026-12-16 19:05 -04:00
+- **Agente:** Antigravity (Gemini 4 Hydrogen, RED / GREEN / revisión)
+- **Etapa:** revisión
+
+### Prompt
+
+Antes de cerrar Identity & Access e integrar `javier/identity` en `develop`, realizar ajustes finales mediante TDD: garantizar que errores inesperados de infraestructura no expongan credenciales, hashes, tokens ni URLs en respuestas HTTP ni en logs de la aplicación y Uvicorn, revisando la propagación desde `ServerErrorMiddleware` de Starlette para conservar diagnósticos seguros sin silenciar errores; usar mensajes públicos fijos en la traducción de excepciones de Identity; proteger `RegisterRequest.password` con `SecretStr` preservando su contenido exacto; evitar que `wait_for_db.py` imprima excepciones crudas; añadir prueba de protección de secretos en logs ante fallo de persistencia; verificar rechazo JWT tras modificar realmente el rol en PostgreSQL respetando unicidad de `ADMIN`; sustituir `id(session)` por comprobación determinista con factoría instrumentada y verificar `dispose()` del `Engine` al cierre; comprobar que la imagen Docker ejecuta migraciones, bootstrap y API sin bind mount, mantener coherencia de drivers PostgreSQL entre `DatabaseSettings`, SQLAlchemy y `wait_for_db`, y verificar que configuración o bootstrap inválidos impidan arrancar la API. Repetir la suite completa en PostgreSQL 17 temporal con `TEST_DATABASE_MARKER`, verificar Docker solo con recursos temporales y actualizar `tasks.md`, `README.md` y `ID-015` en `docs/prompts/identity.md` sin commits ni modificaciones a `Orders` o `Inventory`.
+
+### Respuesta
+
+En fase RED se añadieron [test_inbound_security_unit.py](../../tests/unit/identity/test_inbound_security_unit.py) (`15 failed in 0.67s`) y ampliaciones en [test_auth_http.py](../../tests/integration/identity/test_auth_http.py) (`1 failed, 13 deselected, 1 warning in 0.70s` en `test_register_commit_failure_does_not_return_201_or_leak_db_url`). Se protegió `RegisterRequest.password` con `SecretStr` en [schemas.py](../../app/identity/adapters/inbound/schemas.py) y [router.py](../../app/identity/adapters/inbound/router.py); se incorporaron mensajes públicos fijos (`_PUBLIC_IDENTITY_ERROR_MESSAGES`), `SanitizedExceptionMiddleware` y `SanitizedServerError` sin encadenamiento en [error_handlers.py](../../app/identity/adapters/inbound/error_handlers.py), además de `disable_existing_loggers=False` en [alembic/env.py](../../alembic/env.py); y se unificó `SUPPORTED_POSTGRES_DRIVERS` (`postgres`, `postgresql`, `postgresql+psycopg`, `postgresql+psycopg2`) entre [config.py](../../app/infrastructure/config.py), [database.py](../../app/infrastructure/database.py) y [wait_for_db.py](../../app/infrastructure/wait_for_db.py), omitiendo texto crudo de excepciones en stderr. En verificación GREEN sobre PostgreSQL 17 temporal marcado (`TEST_DATABASE_MARKER=3b3f88b1-f6f2-42a9-9af9-fa0e96c3dd49`): `test_inbound_security_unit.py` dio `16 passed in 0.55s`, `test_auth_http.py` dio `14 passed, 1 warning in 2.92s` y la suite completa `.venv/bin/python -m pytest -v` dio `284 passed, 7 warnings in 7.29s`. En Docker aislado sin bind mount (`stockflow-id-nobind`, `Mounts=[]`), la imagen construyó y arrancó ejecutando `wait_for_db`, migraciones, `bootstrap_cli` y API (`200` en `/health`, `/docs`, `/auth/token`; `201` en `/auth/register`), y con `ADMIN_PASSWORD=too-short-pass` falló con código `1` sin arrancar `uvicorn` ni exponer la contraseña; tras eliminar únicamente recursos temporales, `.venv/bin/python -m pytest tests/unit/ -v` dio `252 passed, 7 warnings in 2.68s` y `.venv/bin/python -m pytest -v` sin `TEST_DATABASE_URL` dio `253 passed, 31 skipped, 7 warnings in 2.84s`. Se actualizaron `specs/identity/tasks.md` y `specs/identity/README.md`.
+
+### Observaciones
+
+Auditoría final y ajustes de `T-ID-05` verificados; módulo Identity & Access listo para commits finales e integración de `javier/identity` hacia `develop` bajo autorización de Javier Otero.
