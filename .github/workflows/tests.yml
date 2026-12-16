@@ -1,3 +1,4 @@
+@'
 name: Tests
 
 on:
@@ -36,8 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # Evita usar refs/pull/<n>/merge, que puede no existir temporalmente
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
 
       - uses: actions/setup-python@v5
         with:
@@ -56,3 +56,4 @@ jobs:
 
       - name: Run tests
         run: python -m pytest -v
+'@ | Set-Content -Encoding UTF8 .github\workflows\tests.yml
