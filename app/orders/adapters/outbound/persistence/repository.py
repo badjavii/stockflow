@@ -35,3 +35,21 @@ class SqlAlchemyOrderRepository(OrderRepository):
             .all()
         )
         return [OrderMapper.to_domain(model) for model in models]
+
+# ============================================================
+class LockedOrderRepository(SqlAlchemyOrderRepository):
+    """
+    @brief Repositorio de pedidos para operaciones de escritura.
+    @details Protege el pedido antes de recuperar sus ítems en la misma sesión.
+    """
+
+    def get_by_id(self, order_id: UUID) -> Optional[Order]:
+        """
+        @brief Obtiene la versión vigente bajo bloqueo de fila.
+        @param order_id Pedido que se va a modificar.
+        @return Pedido con ítems actualizados o None si no existe.
+        """
+        model = self.session.get(
+            OrderModel, order_id, with_for_update=True, populate_existing=True
+        )
+        return OrderMapper.to_domain(model) if model is not None else None

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.main import app
+from app.orders.adapters.inbound.http.items import customer_id, item_use_case
 from app.orders.domain.exceptions import (
     EmptyOrderError,
     AlreadyConfirmedOrderError,
@@ -250,12 +250,16 @@ def create_order(
     )
 
 
-@router.post("/{order_id}/items", response_model=OrderResponse, status_code=200)
+## @brief Rutas de ítems con dependencias reales.
+items_router = APIRouter(prefix="/orders", tags=["orders"])
+
+
+@items_router.post("/{order_id}/items", response_model=OrderResponse, status_code=200)
 def add_item_to_order(
     order_id: UUID,
     item_data: AddItemRequest,
-    user_id: UUID = Depends(get_current_user_id),
-    use_case: AddItemToOrderUseCase = Depends(get_add_item_use_case),
+    user_id: UUID = Depends(customer_id),
+    use_case: AddItemToOrderUseCase = Depends(item_use_case, scope="function"),
 ):
     """
     Agrega un ítem a un pedido (solo si pertenece al usuario y está en DRAFT).
@@ -414,7 +418,3 @@ def list_orders(
         )
         for order in result.orders
     ]
-
-
-# Registrar router en la app
-app.include_router(router)

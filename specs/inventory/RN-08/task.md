@@ -114,4 +114,4 @@ Primer bloque. Establece la base del catálogo. Las rutas internas parten de `ap
 
 **Criterio de verificación:** Confirmar que el alta denegada no creó filas, revisar respuestas y registros por secretos y ejecutar regresión del catálogo.
 
-**Evidencia TDD:** Pendiente. Registrar RED, GREEN, refactorización si aplica y regresión con comandos, resultados y referencias reales.
+**Evidencia TDD:** Parcial. test_products.py verificó permisos con JWT firmado por un verificador de prueba. Tras reiniciar PostgreSQL conservando el volumen, ambos perfiles recuperaron el mismo UUID y saldo. Falta Identity integrado. No hubo RED de catálogo, la prueba pasó desde su primera ejecución. Regresión Docker con `python -m pytest -q -p no:cacheprovider --tb=short --disable-warnings`, 112 pruebas y 19 subpruebas aprobadas, 32 advertencias.

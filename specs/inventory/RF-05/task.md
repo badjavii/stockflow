@@ -74,7 +74,7 @@ Segundo bloque. Requiere el catálogo persistente. Las rutas internas parten de 
 
 ## T-INV-04. Integración de la incorporación
 
-- [ ] Completada
+- [x] Completada
 
 **Capa:** Adaptador consumidor y HTTP
 
@@ -92,4 +92,4 @@ Segundo bloque. Requiere el catálogo persistente. Las rutas internas parten de 
 
 **Criterio de verificación:** Verificar respectivamente 400, 422, 401, 403, 404, 409 y 422 en los rechazos, sin guardar cambios. Ejecutar regresión de Orders.
 
-**Evidencia TDD:** Pendiente. Registrar RED, GREEN, refactorización si aplica y regresión con comandos, resultados y referencias reales.
+**Evidencia TDD:** RED con 404 en la ruta y después referencia ORM sin resolver. GREEN con sesión compartida, bloqueo del pedido, permisos y acumulación verificados en test_order_items.py. Regresión Docker con `python -m pytest -q -p no:cacheprovider --tb=short --disable-warnings`, 112 pruebas y 19 subpruebas aprobadas, 32 advertencias.

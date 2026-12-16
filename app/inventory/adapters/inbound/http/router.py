@@ -61,7 +61,7 @@ def current_actor(
 
 
 @lru_cache(maxsize=1)
-def _engine() -> Engine:
+def get_engine() -> Engine:
     """@brief Comparte el motor entre solicitudes autenticadas."""
     return create_engine(os.environ["DATABASE_URL"])
 
@@ -72,7 +72,7 @@ def get_repository() -> Iterator[SqlAlchemyProductRepository]:
     @details La transacción finaliza antes de entregar la respuesta.
     @return Repositorio asociado a la sesión activa.
     """
-    with Session(_engine()) as session, session.begin():
+    with Session(get_engine()) as session, session.begin():
         yield SqlAlchemyProductRepository(session)
 
 

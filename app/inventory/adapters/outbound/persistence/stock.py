@@ -10,8 +10,10 @@
 
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
+
+from app.inventory.domain.exceptions import InsufficientStockError
 
 from .models import ProductModel
 
@@ -35,3 +37,45 @@ class SqlAlchemyStockReader:
             return self.session.scalar(
                 select(ProductModel.stock).where(ProductModel.id == product_id)
             )
+
+
+# ============================================================
+class SqlAlchemyStockWriter:
+    """
+    @brief Protege y descuenta saldos en la sesión de la operación.
+    @details La transacción externa conserva los bloqueos hasta su cierre.
+    """
+
+    def __init__(self, session: Session) -> None:
+        self.session = session
+
+    def lock_balances(self, product_ids: list[UUID]) -> dict[UUID, int]:
+        """
+        @brief Bloquea productos por UUID ascendente.
+        @param product_ids Identificadores solicitados en cualquier orden.
+        @return Saldos vigentes de las filas existentes.
+        """
+        statement = (
+            select(ProductModel.id, ProductModel.stock)
+            .where(ProductModel.id.in_(product_ids))
+            .order_by(ProductModel.id)
+            .with_for_update()
+        )
+        return dict(self.session.execute(statement).all())
+
+    def deduct(self, demand: dict[UUID, int]) -> None:
+        """
+        @brief Aplica el lote validado sin confirmar la transacción.
+        @details El llamador mantiene el bloqueo y revierte cualquier fallo.
+        @param demand Unidades positivas consolidadas por producto.
+        @exception InsufficientStockError La actualización perdió su condición.
+        """
+        for product_id, quantity in sorted(demand.items()):
+            statement = (
+                update(ProductModel)
+                .where(ProductModel.id == product_id, ProductModel.stock >= quantity)
+                .values(stock=ProductModel.stock - quantity)
+                .returning(ProductModel.id)
+            )
+            if self.session.scalar(statement) is None:
+                raise InsufficientStockError(product_id)

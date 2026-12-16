@@ -318,3 +318,18 @@ Se implementaron T-INV-03, T-INV-06 y T-INV-13. Se verificó la lectura en dos s
 
 ### Observaciones
 El integrante autorizó el registro en app/main.py. La autenticación real y la escritura transaccional siguen pendientes.
+
+## INV-022. Publicación de fases 1 a 4 e integración de fase 5
+
+- **Fecha:** 2026-12-16 16:24 -04:00
+- **Agente:** Codex
+- **Etapa:** revisión
+
+### Prompt
+Publicar el avance en gustavo/inventory y continuar con la fase 5. Integrar Orders con sesión compartida y usar JWT firmado solo en pruebas, manteniendo pendiente Identity.
+
+### Respuesta
+Se verificó en el remoto el commit a69f1e8 de las fases 1 a 4. Se implementaron T-INV-04 y T-INV-07 en el worktree separado. Se corrigió la referencia ORM a usuarios y se aislaron las rutas simuladas en la aplicación de pruebas. Pytest en Docker aprobó 112 pruebas y 19 subpruebas con 32 advertencias. Se comprobó persistencia con ambos perfiles tras reiniciar PostgreSQL 17.
+
+### Observaciones
+T-INV-14 pendiente del verificador de Identity. La fase 5 no se publicó.

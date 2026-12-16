@@ -52,7 +52,7 @@ Tercer bloque. Requiere el catálogo y la consulta de disponibilidad. Las rutas 
 
 ## T-INV-07. Bloqueo y persistencia de saldos
 
-- [ ] Completada
+- [x] Completada
 
 **Capa:** Persistencia
 
@@ -70,7 +70,7 @@ Tercer bloque. Requiere el catálogo y la consulta de disponibilidad. Las rutas 
 
 **Criterio de verificación:** Leer desde una sesión nueva tras commit y rollback. Verificar que el repositorio nunca confirma por separado.
 
-**Evidencia TDD:** Pendiente. Registrar RED, GREEN, refactorización si aplica y regresión con comandos, resultados y referencias reales.
+**Evidencia TDD:** RED por escritor ausente. GREEN en test_stock_writer.py con reversión, aislamiento y demandas inversas en dos sesiones PostgreSQL 17. Regresión Docker con `python -m pytest -q -p no:cacheprovider --tb=short --disable-warnings`, 112 pruebas y 19 subpruebas aprobadas, 32 advertencias.
 
 ## T-INV-08. Confirmación integrada
 
