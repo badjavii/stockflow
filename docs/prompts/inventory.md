@@ -363,3 +363,63 @@ Se verificó el commit 0a88b68 en origin/gustavo/inventory. T-INV-09 añadió pr
 
 ### Observaciones
 Fase 7 local sin publicar. T-INV-14 sigue pendiente de Identity.
+
+## INV-025. Publicación de fase 7 y revisión de Identity
+
+- **Fecha:** 2026-12-16 16:32 -04:00
+- **Agente:** Codex
+- **Etapa:** revisión
+
+### Prompt
+Publicar la fase 7 y continuar con la siguiente tarea pendiente.
+
+### Respuesta
+Se verificó f59760d en origin/gustavo/inventory. Las referencias actualizadas de develop y javier/identity no incluyen el verificador real. Se corrigió la ausencia de iat en los JWT de prueba tras RED. La regresión en PostgreSQL 17 aprobó 123 pruebas y 19 subpruebas con 68 advertencias. Se verificó el rechazo de credenciales inválidas sin crear productos.
+
+### Observaciones
+T-INV-14 permanece abierta por la integración de Identity. Cambios posteriores al push solo locales.
+
+## INV-026. Alcance de la integración pendiente
+
+- **Fecha:** 2026-12-16 16:34 -04:00
+- **Agente:** Codex
+- **Etapa:** revisión
+
+### Prompt
+Determinar si completar el verificador de Identity bastaría para cerrar el proyecto.
+
+### Respuesta
+Se distinguió el cierre de Inventory mediante integración y aceptación de Identity de las rutas y verificaciones pendientes del proyecto completo.
+
+### Observaciones
+Registro diferido por el modo de planificación.
+
+## INV-027. Registro de rutas implementadas
+
+- **Fecha:** 2026-12-16 16:35 -04:00
+- **Agente:** Codex
+- **Etapa:** revisión
+
+### Prompt
+Comprobar si las rutas del trabajo realizado están registradas.
+
+### Respuesta
+La revisión de app/main.py y los routers confirmó tres rutas de productos y dos de pedidos registradas. La creación y consulta de pedidos están en el router de pruebas. El verificador predeterminado deniega acceso.
+
+### Observaciones
+Pendiente la integración con Identity.
+
+## INV-028. Publicación y solicitud de integración
+
+- **Fecha:** 2026-12-16 16:36 -04:00
+- **Agente:** Codex
+- **Etapa:** revisión
+
+### Prompt
+Publicar los cambios en gustavo/inventory y abrir un pull request hacia develop.
+
+### Respuesta
+Se revisaron los cuatro archivos pendientes y se comprobó que Git no reportó errores de formato. Se preparó la publicación de las pruebas del contrato JWT y la documentación de la dependencia pendiente de Identity.
+
+### Observaciones
+El integrante autorizó el push y la creación del PR, sin merge.

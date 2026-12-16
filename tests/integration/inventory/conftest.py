@@ -10,6 +10,7 @@
 
 import os
 import secrets
+from time import time
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
@@ -64,14 +65,16 @@ def catalog(database, monkeypatch):
         """@brief Rechaza tokens vencidos, incompletos o con firma inválida."""
         try:
             claims = jwt.decode(token, key, algorithms=["HS256"],
-                                options={"require": ["exp", "sub", "role"]})
+                                options={"require": ["exp", "iat", "sub", "role"]})
             return SimpleNamespace(user_id=UUID(claims["sub"]), role=claims["role"])
         except (jwt.InvalidTokenError, ValueError):
             return None
 
     def client(role, actor, expires=4102444800):
         """@brief Crea un cliente con token de prueba firmado."""
-        token = jwt.encode({"sub": str(actor), "role": role, "exp": expires}, key, algorithm="HS256")
+        issued = min(int(time()), expires - 1)
+        claims = {"sub": str(actor), "role": role, "iat": issued, "exp": expires}
+        token = jwt.encode(claims, key, algorithm="HS256")
         return TestClient(app, headers={"Authorization": f"Bearer {token}"})
 
     monkeypatch.setattr(router, "get_engine", lambda: database)

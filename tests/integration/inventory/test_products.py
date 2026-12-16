@@ -37,3 +37,37 @@ def test_signed_catalog(database, catalog, caplog):
             assert client.get("/products").json() == [product]
             assert client.get(f"/products/{product['id']}").json() == product
     assert secret not in caplog.text
+
+
+def test_catalog_token_contract(database, catalog, caplog):
+    """
+    @brief Verifica el formato de los JWT de prueba y el rechazo de credenciales.
+    @details La lectura sin firma solo inspecciona los campos del token de prueba.
+    """
+    import jwt
+    from sqlalchemy import text
+
+    with catalog("ADMIN", uuid4()) as client:
+        token = client.headers["Authorization"].split()[1]
+        claims = jwt.decode(token, options={"verify_signature": False})
+        assert {"sub", "role", "iat", "exp"} <= claims.keys()
+        assert claims["iat"] < claims["exp"]
+        header, payload, signature = token.split(".")
+        changed = ("A" if signature[0] != "A" else "B") + signature[1:]
+        tampered = f"{header}.{payload}.{changed}"
+        for authorization in (f"Bearer {tampered}", f"Basic {token}"):
+            client.headers["Authorization"] = authorization
+            responses = [
+                client.get("/products"),
+                client.get(f"/products/{uuid4()}"),
+                client.post("/products", json={"name": "Caja", "price": "2.50", "stock": 0}),
+            ]
+            for response in responses:
+                assert response.status_code == 401
+                assert response.headers["www-authenticate"] == "Bearer"
+                assert token not in response.text
+                assert tampered not in response.text
+        assert token not in caplog.text
+        assert tampered not in caplog.text
+    with database.connect() as connection:
+        assert connection.scalar(text("SELECT count(*) FROM products")) == 0
