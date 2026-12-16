@@ -2,4 +2,6 @@
 
 Responsabilidad: Javier Otero (badjavii); RF-01 a RF-04.
 
-Pendiente de análisis y especificación. Crear spec.md, plan.md y tasks.md por separado a partir de las plantillas, con revisión humana entre etapas. No hay implementación aprobada.
+Especificación ([spec.md](spec.md)) y plan de implementación ([plan.md](plan.md)) aprobados, alineados con la tabla `users` y el historial de Alembic existentes en `develop`.
+
+Siguiente etapa: definir `tasks.md` a partir de [tasks-template.md](../templates/tasks-template.md) e implementar mediante TDD aplicando la convención de documentación estilo Doxygen definida en [convenciones](../../docs/conventions.md).

@@ -57,3 +57,50 @@ Se creó `specs/identity/spec.md` en estado `propuesta` siguiendo `specs/templat
 ### Observaciones
 
 Pendiente de revisión y aprobación de Javier Otero sobre `specs/identity/spec.md` y las decisiones abiertas antes de avanzar a `specs/identity/plan.md`.
+
+## ID-003. Planificación del módulo Identity & Access
+
+- **Fecha:** 2026-12-15 15:04 -04:00
+- **Agente:** Antigravity (Gemini 4 Hydrogen, plan)
+- **Etapa:** plan
+
+### Prompt
+
+Elaborar `specs/identity/plan.md` sobre la rama `javier/identity` siguiendo `specs/templates/plan-template.md` y a partir de `specs/identity/spec.md`, los documentos de gobierno del proyecto y los registros `ID-001` e `ID-002`.
+
+Incorporar las decisiones técnicas indicadas (entidad `User` con `id`, `email`, `password_hash`, `role` y `created_at` sin `is_active`; `Role` con `ADMIN` y `CUSTOMER`; normalización `strip().lower()` de correo; contraseñas de 15 a 128 caracteres sin modificar contenido ni solo espacios; Argon2 con `pwdlib`; rechazo de campos extra en registro con `422`; OAuth2 en `POST /auth/token` con `username`; JWT `HS256` con TTL configurable de 60 minutos; validación de existencia y coincidencia de rol en BD; `AuthenticatedUser(user_id, role)`; formato `detail` con `WWW-Authenticate: Bearer` en `401`; tabla `users`; inicialización idempotente de `ADMIN` mediante procedimiento explícito post-migración y pre-arranque en Docker Compose; mantener `requirements.txt`). Identificar contradicciones y ajustes necesarios en `spec.md`, diseñar la arquitectura hexagonal (puertos `UserRepository`, `PasswordHasher`, `TokenService`), definir los contratos para Inventory y Orders y las decisiones transversales por coordinar, y diseñar la estrategia TDD para `CA-ID-01` a `CA-ID-18`. No crear `tasks.md`, no implementar código ni pruebas, no modificar archivos comunes, no añadir dependencias y no realizar commits ni pushes.
+
+### Respuesta
+
+Se verificó la rama `javier/identity` (`74e50fb`, limpia y sincronizada con `origin/javier/identity`) y se creó `specs/identity/plan.md` en estado `propuesta` con las seis secciones de `specs/templates/plan-template.md`:
+- **Organización y diseño hexagonal:** estructura de archivos en `app/identity/` (`domain/`, `application/ports/`, `adapters/inbound/`, `adapters/outbound/`), manteniendo `__init__.py` vacíos y el cumplimiento obligatorio de la convención Doxygen en la implementación futura; puertos mínimos con `Protocol` (`UserRepository`, `PasswordHasher`, `TokenService`), casos de uso y mapeo HTTP (`detail` y `WWW-Authenticate: Bearer`).
+- **Persistencia y bootstrap:** diseño físico de la tabla `users` (`id` UUID PK, `email` único, `password_hash`, `role` con restricción `CHECK`, `created_at` UTC), coordinación de sesiones y Alembic en infraestructura común, y ejecución explícita de `bootstrap_cli` tras migraciones manejando configuración incompleta, concurrencia y cambios en `ADMIN_EMAIL`.
+- **Contratos y coordinación transversal:** exposición de `AuthenticatedUser(user_id, role)` y dependencias `get_current_user` / `require_admin` sin acoplar a Inventory ni Orders con ORM/JWT; listado explícito de decisiones transversales pendientes de acuerdo con Gustavo y Marco (`users.id`, formato global de errores, permisos `RF-06`, infraestructura común y migraciones).
+- **Estrategia TDD:** cobertura planificada para `CA-ID-01` a `CA-ID-18` diferenciando unitarias de dominio, casos de uso con dobles en memoria, adaptadores criptográficos, integración PostgreSQL, pruebas HTTP y pruebas de bootstrap/reinicio.
+- **Ajustes detectados sobre `spec.md`:** cambio de rango de contraseña (de 8–128 propuestos a 15–128 sin alterar texto ni solo espacios), cierre de atributos de `User` sin `is_active` (redefiniendo `CA-ID-14` como existencia y coincidencia de rol), rechazo estricto `422` de `role`/campos extra en `CA-ID-04`, formato `detail` + `WWW-Authenticate: Bearer`, y bootstrap explícito pre-arranque con manejo de concurrencia y cambio de `ADMIN_EMAIL`.
+
+### Observaciones
+
+Pendiente de revisión y aprobación de Javier Otero sobre `specs/identity/plan.md`, los ajustes propuestos para `specs/identity/spec.md` y la coordinación de decisiones transversales con Inventory y Orders antes de pasar a `tasks.md`.
+
+## ID-004. Consolidación y aprobación de especificación y plan de Identity & Access
+
+- **Fecha:** 2026-12-16 12:25 -04:00
+- **Agente:** Antigravity (Gemini 4 Hydrogen, revisión)
+- **Etapa:** revisión
+
+### Prompt
+
+Comprobar el estado de `javier/identity`, conservar los cambios locales existentes y actualizarla mediante merge con `origin/develop` tras la integración de Orders (PR #5) y la restauración documental (PR #6). Analizar la implementación de Orders (`app/orders/`, `specs/orders/`), el modelo `app/identity/adapters/outbound/persistence/models.py`, `alembic/` (`alembic.ini`, `env.py`, `versions/`), `docker-compose.yml` y `requirements.txt`.
+
+Consolidar `specs/identity/spec.md`, `specs/identity/plan.md` y `specs/identity/README.md` incorporando las decisiones aprobadas por el responsable de Identity y coordinador técnico: entidad `User` adaptada a la tabla `users` existente (conservando `full_name`, `is_active` con rechazo de cuentas inactivas, y `updated_at`, mapeando `password_hash` a `hashed_password`), contraseñas de 15 a 128 caracteres, correo `strip().lower()`, registro público solo `CUSTOMER` con rechazo `422` de campos extra, OAuth2 `/auth/token`, JWT `HS256` (clave ≥ 32 bytes, claims `sub`, `role`, `iat`, `exp`, 60 min), bootstrap `ADMIN` explícito post-migraciones, nueva migración sobre `508bfd71d702` con índice único parcial de `ADMIN` y restricción de roles, infraestructura SQLAlchemy compartida con savepoints/rollback ante `IntegrityError`, contratos `AuthenticatedUser`, `get_current_user`, `require_admin`, `require_customer` y separación de permisos de Orders. Identificar los componentes simulados de Orders y su plan de sustitución en integración, ampliar la estrategia TDD y pasar `spec.md` y `plan.md` a estado aprobado sin implementar código, migraciones, pruebas, `tasks.md` ni commits.
+
+### Respuesta
+
+Se actualizó `javier/identity` mediante merge limpio con `origin/develop` (`6e82de4`) conservando los cambios locales previos. Se inspeccionaron `app/identity/adapters/outbound/persistence/models.py`, `app/orders/`, `specs/orders/`, `alembic/`, `docker-compose.yml` y `requirements.txt`, verificando el esquema existente de `users` (`000000000000`), la FK `orders.customer_id` (`508bfd71d702`), el placeholder `get_current_user_id` y los mocks de repositorio/inventario en `app/orders/adapters/inbound/http/router.py`.
+
+Se actualizaron `specs/identity/spec.md` (estado `aprobada`, criterios `CA-ID-01` a `CA-ID-20`, sección de decisiones adoptadas), `specs/identity/plan.md` (estado `aprobada`, mapeo `password_hash` ↔ `hashed_password`, nueva migración sobre el head `508bfd71d702`, recuperación transaccional por savepoint/rollback ante `IntegrityError`, estrategia TDD ampliada a concurrencia, usuarios inactivos, unicidad de `ADMIN`, claims JWT y protección de secretos, más plan de sustitución de simulaciones en Orders) y `specs/identity/README.md`. No se modificó Orders, Inventory, infraestructura común ni código funcional, y no se realizaron commits ni pushes.
+
+### Observaciones
+
+Decisiones internas, de persistencia, arquitectura compartida, concurrencia y contratos entre módulos aprobadas por Javier Otero como responsable de Identity y coordinador técnico. Quedan pendientes de ejecución la definición de `tasks.md`, la implementación TDD (incluida la nueva migración sobre `508bfd71d702`), la consolidación de infraestructura común y la integración posterior con Orders e Inventory.
