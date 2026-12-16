@@ -175,3 +175,50 @@ Se actualizaron la evidencia de `T-ID-01` en `specs/identity/tasks.md` y el cont
 ### Observaciones
 
 Ajustes de `T-ID-01` verificados; pendiente de revisión final y commit por Javier Otero antes de comenzar `T-ID-02`.
+
+## ID-008. Implementación TDD de T-ID-02 (Infraestructura y persistencia)
+
+- **Fecha:** 2026-12-16 13:21 -04:00
+- **Agente:** Antigravity (Gemini 4 Hydrogen, RED / GREEN / refactor)
+- **Etapa:** GREEN
+
+### Prompt
+
+Implementar exclusivamente la tarea `T-ID-02` (Infraestructura y persistencia) sobre `javier/identity` reutilizando `.venv` (Python 3.12) y los contratos de `T-ID-01`. Desarrollar `app/infrastructure/config.py`, `app/infrastructure/database.py`, la adaptación de `app/identity/adapters/outbound/persistence/models.py` a la `Base` común conservando compatibilidad temporal con Orders, `app/identity/adapters/outbound/persistence/mapper.py`, `app/identity/adapters/outbound/persistence/user_repository.py` (con savepoints `session.begin_nested()` y diferenciación de errores PostgreSQL sin commits independientes), la configuración de `alembic.ini` y `alembic/env.py` vía `DATABASE_URL`, y una nueva migración desde el head vigente con `ck_users_role` y `uq_users_single_admin` sin reescribir migraciones previas. Ejecutar ciclos TDD (`RED`, `GREEN`, `REFACTOR`, `REGRESIÓN`) con pruebas unitarias e integración en PostgreSQL 17 real aislado (autorizado Docker temporal sin tocar contenedores/volúmenes existentes), aplicar convención Doxygen, actualizar `tasks.md` y `README.md`, y no modificar Orders/Inventory ni realizar commits.
+
+### Respuesta
+
+Se inspeccionaron `app/identity/adapters/outbound/persistence/models.py`, `app/orders/adapters/outbound/persistence/models.py`, `alembic.ini`, `alembic/env.py` y las migraciones existentes (`508bfd71d702` como head vigente). Se implementó `T-ID-02` mediante TDD:
+- **Configuración e infraestructura (`config.py`, `database.py`):** `Settings` con `pydantic-settings` (`DATABASE_URL` y `JWT_SECRET_KEY` en `SecretStr`, `hide_input_in_errors=True`, clave ≥ 32 bytes, `HS256`, TTL 60 min por defecto, sin validación ni conexión automática al importar), `Base` declarativa común, `normalize_sqlalchemy_database_url()`, `create_db_engine()`, `create_session_factory()` y `session_scope()`. RED inicial `8 failed, 1 passed`; GREEN `9 passed` junto con `UserModel` y `UserMapper` (`password_hash` ↔ `hashed_password`, `full_name`, `is_active`, conversión UTC de `created_at`/`updated_at`).
+- **Repositorio PostgreSQL (`user_repository.py`):** `SqlAlchemyUserRepository` con `begin_nested()` (savepoint) en `add()`, sin `commit()` independientes, clasificando `users_email_key` (`EmailAlreadyExistsError`), `uq_users_single_admin` (`AdminBootstrapConflictError`) y otros fallos (`IdentityPersistenceError`). RED `2 failed, 1 passed`; unitarias Identity completas `46 passed in 0.46s`.
+- **Alembic y PostgreSQL 17:** se eliminó la URL con contraseña de `alembic.ini`, se configuró `alembic/env.py` con `DATABASE_URL` y metadatos combinados de `SharedBase` y `OrdersBase`, y se creó la revisión `b21ee5d4c351_add_users_constraints.py` sobre `508bfd71d702` con `ck_users_role` y `uq_users_single_admin`. Sobre un contenedor temporal aislado `postgres:17` (`stockflow-pg17-test`, posteriormente detenido y eliminado) pasaron `alembic upgrade head`, `alembic check` (`No new upgrade operations detected.`), `alembic downgrade 508bfd71d702` y `alembic upgrade head`, más `9 passed in 0.42s` en `tests/integration/identity/` (persistencia, restricciones, savepoints, rollback, concurrencia de correo y concurrencia de `ADMIN`).
+- **Regresión:** con PostgreSQL 17 aislado `138 passed, 7 warnings in 1.21s`; unitarias sin BD `128 passed in 0.81s`; suite sin `TEST_DATABASE_URL` `129 passed, 9 skipped in 0.93s`.
+
+Se actualizaron `T-ID-02` en `specs/identity/tasks.md` y `specs/identity/README.md` sin iniciar `T-ID-03`, sin modificar Orders ni Inventory y sin realizar commits.
+
+### Observaciones
+
+Implementación y verificación en PostgreSQL 17 de `T-ID-02` completadas; pendiente de auditoría y commit por Javier Otero antes de comenzar `T-ID-03`.
+
+## ID-009. Ajustes de auditoría TDD sobre T-ID-02
+
+- **Fecha:** 2026-12-16 18:02 -04:00
+- **Agente:** Antigravity (Gemini 4 Hydrogen, RED / GREEN / refactor)
+- **Etapa:** refactor
+
+### Prompt
+
+Aplicar mediante TDD los ajustes de auditoría previos al commit de `T-ID-02`: eliminar cualquier fallback hacia `DATABASE_URL` en `tests/integration/identity/conftest.py`, exigir una base de pruebas temporal explícitamente configurada y verificada con múltiples garantías (rechazando desarrollo y omitiendo si no está autorizada sin modificar `os.environ["DATABASE_URL"]`), asegurar que Alembic y el Engine compartan exactamente la conexión aislada, mantener una única `sqlalchemy.url` vacía en `alembic.ini` permitiendo migraciones sin `JWT_SECRET_KEY` ni credenciales administrativas, activar `hide_parameters=True` en el Engine SQLAlchemy, clasificar `IntegrityError` estrictamente por `SQLSTATE` y `constraint_name` sin texto ambiguo ni encadenamiento que exponga parámetros o secretos y sin ocultar errores inesperados, sustituir `importlib.reload()` por importación en subproceso limpio, reforzar validación estructural de `DATABASE_URL` sin conexiones y mantener unitarias independientes de `.env` y variables reales. Repetir pruebas sobre PostgreSQL 17 aislado y verificar `alembic check`, `upgrade` y `downgrade`, actualizando `tasks.md` y `README.md` sin tocar Orders, Inventory ni hacer commits.
+
+### Respuesta
+
+Se ejecutó el ciclo TDD sobre los ajustes de auditoría:
+- **RED:** se incorporaron pruebas en `tests/unit/identity/test_config.py`, `test_user_repository_unit.py` y `test_test_db_isolation.py`, obteniendo `18 failed, 49 passed in 1.18s`.
+- **Correcciones aplicadas:** se creó `tests/integration/identity/isolation.py` (`resolve_authorized_test_database_url`) exigiendo `TEST_DATABASE_URL` y `TEST_DATABASE_ISOLATED=1` y rechazando host `db`, nombres reservados (`stockflow`, `postgres`, `template0`, `template1`) o coincidencia con `DATABASE_URL` (entorno o `.env`); se actualizó `conftest.py` sin mutar `os.environ["DATABASE_URL"]` y verificando `SELECT current_database()` antes de migrar/truncar; se separó `DatabaseSettings` de `Settings` en `app/infrastructure/config.py` con validación estructural vía `make_url` sin conexión; se añadió `hide_parameters=True` y `resolve_alembic_database_url()` (priorizando `sqlalchemy.url` explícito) en `app/infrastructure/database.py` y `alembic/env.py`; y en `SqlAlchemyUserRepository` se restringió `_classify_integrity_error` a `SQLSTATE` + `constraint_name` elevando con `from None`.
+- **Verificación y regresión:** `.venv/bin/python -m pytest tests/unit/identity/ -v` → `67 passed in 1.45s` (con importación en subproceso limpio sin `importlib.reload()`); en PostgreSQL 17 aislado (`stockflow-pg17-test`) sin `JWT_SECRET_KEY` ni `ADMIN_*`, `alembic upgrade head`, `alembic check` (`No new upgrade operations detected.`), `alembic downgrade 508bfd71d702` y `alembic upgrade head` pasaron limpiamente; con `TEST_DATABASE_URL`, `TEST_DATABASE_ISOLATED=1` y `DATABASE_URL` simultánea apuntando a otro destino, `.venv/bin/python -m pytest -v` dio `160 passed, 7 warnings in 1.85s` (`10` integración + `1` bootstrap + `67` unitarias Identity + `82` Orders); `.venv/bin/python -m pytest tests/unit/ -v` dio `149 passed, 7 warnings in 1.65s`; y con `DATABASE_URL` sin `TEST_DATABASE_URL` dio `150 passed, 10 skipped, 7 warnings in 1.60s`. El contenedor temporal fue detenido y eliminado.
+
+Se actualizaron la evidencia de `T-ID-02` en `specs/identity/tasks.md` y `specs/identity/README.md` manteniendo intacta la revisión `b21ee5d4c351` y sin iniciar `T-ID-03` ni realizar commits.
+
+### Observaciones
+
+Ajustes de auditoría de `T-ID-02` verificados; pendiente de revisión final y commit por Javier Otero antes de comenzar `T-ID-03`.

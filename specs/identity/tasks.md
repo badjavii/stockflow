@@ -63,9 +63,9 @@ Estado: aprobada para ejecución secuencial. Basado en [spec.md](spec.md) y [pla
 
 ## T-ID-02. Infraestructura y persistencia
 
-- [ ] Completada
+- [x] Completada
 
-**Estado de ejecución:** Pendiente.
+**Estado de ejecución:** Completada.
 
 **Objetivo:** Consolidar la infraestructura compartida de configuración, sesiones SQLAlchemy y Alembic, adaptar el `UserModel` existente de la tabla `users`, implementar el mapper y repositorio PostgreSQL con recuperación transaccional por savepoints ante `IntegrityError`, y crear la nueva migración de restricciones e índice único parcial de `ADMIN` sin reescribir migraciones previas.
 
@@ -99,7 +99,16 @@ Estado: aprobada para ejecución secuencial. Basado en [spec.md](spec.md) y [pla
 - Verificación de `alembic heads` e historial lineal (`000000000000` → `508bfd71d702` → nueva revisión).
 - Ciclo TDD ejecutado y verificado con `python -m pytest tests/integration/identity/test_user_repository.py -v` sobre PostgreSQL aislado y regresión de `tests/unit/identity/`.
 
-**Evidencia TDD:** Pendiente hasta ejecutar.
+**Evidencia TDD:**
+- **RED (configuración, modelo y mapper):** `.venv/bin/python -m pytest tests/unit/identity/test_config.py tests/unit/identity/test_persistence_mapper.py -v` → `8 failed, 1 passed in 0.54s`.
+- **GREEN (configuración, modelo y mapper):** ajuste intermedio tras detectar exposición de `input_value` en `ValidationError` (corregido mediante `hide_input_in_errors=True` en `SettingsConfigDict`) → `9 passed in 0.52s`.
+- **RED (repositorio y transacciones):** `.venv/bin/python -m pytest tests/unit/identity/test_user_repository_unit.py -v` → `2 failed, 1 passed in 0.26s`.
+- **GREEN (unitario completo T-ID-02):** `.venv/bin/python -m pytest tests/unit/identity/ -v` → `46 passed in 0.46s`.
+- **Migraciones Alembic (PostgreSQL 17 aislado):** verificación previa `.venv/bin/python -m alembic heads` → `508bfd71d702 (head)`; creación de `alembic/versions/b21ee5d4c351_add_users_constraints.py` (`ck_users_role` y `uq_users_single_admin`); `alembic upgrade head`, `alembic check` (`No new upgrade operations detected.`), `alembic downgrade 508bfd71d702` y `alembic upgrade head` exitosos sin afectar tablas de Orders.
+- **Integración PostgreSQL 17 y concurrencia:** `TEST_DATABASE_URL=... .venv/bin/python -m pytest tests/integration/identity/ -v` → `9 passed in 0.42s` (tras sustituir `tometadata()` por `to_metadata()` en `alembic/env.py` eliminando avisos).
+- **RED (ajustes de auditoría):** `.venv/bin/python -m pytest tests/unit/identity/ -v` → `18 failed, 49 passed in 1.18s` (`DatabaseSettings` sin secretos JWT/ADMIN, validación estructural de `DATABASE_URL`, `hide_parameters=True`, clasificación estricta por `SQLSTATE`/`constraint_name` sin `__cause__`, `resolve_authorized_test_database_url` y precedencia de `sqlalchemy.url` en Alembic).
+- **GREEN y verificación en PostgreSQL 17 tras auditoría:** `.venv/bin/python -m pytest tests/unit/identity/ -v` → `67 passed in 1.45s` (incluyendo importación en subproceso limpio sin `importlib.reload`); `alembic upgrade head`, `alembic check` (`No new upgrade operations detected.`), `alembic downgrade 508bfd71d702` y `alembic upgrade head` ejecutados sin `JWT_SECRET_KEY` ni `ADMIN_*`; con `TEST_DATABASE_URL` y `TEST_DATABASE_ISOLATED=1` y `DATABASE_URL` apuntando a otra URL (`stockflow-pg17-test`) → `160 passed, 7 warnings in 1.85s` (`10` integración Identity + `1` bootstrap + `67` unitarias Identity + `82` Orders).
+- **REGRESIÓN:** `.venv/bin/python -m pytest tests/unit/ -v` → `149 passed, 7 warnings in 1.65s`; con `DATABASE_URL` sin `TEST_DATABASE_URL` (`.venv/bin/python -m pytest -v`) → `150 passed, 10 skipped, 7 warnings in 1.60s` sin tocar datos de desarrollo. Contenedor temporal `stockflow-pg17-test` detenido y eliminado; pendiente de commit tras auditoría.
 
 ---
 
