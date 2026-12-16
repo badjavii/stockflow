@@ -46,4 +46,4 @@ Se actualizó `AGENTS.md` para exigir el cumplimiento de esta convención durant
 
 ### Observaciones
 
-Pendiente de revisión y aprobación de Javier Otero antes de consolidar los cambios transversales en `javier/setup` e integrarlos mediante pull request hacia `develop`.
+Aprobado por Javier Otero e integrado en develop mediante el [PR #4](https://github.com/badjavii/stockflow/pull/4).
