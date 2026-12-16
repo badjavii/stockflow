@@ -23,6 +23,7 @@ develop concentra la integración y main se reserva para la entrega estable. Las
 - SDD con revisión de spec.md, plan.md y tasks.md antes de la implementación; TDD con evidencia de RED, GREEN y refactorización cuando corresponda.
 - Una rama por integrante, commits por hitos y revisión cruzada mediante PR hacia develop.
 - Registro de prompts y respuestas por módulo según AGENTS.md, sin código fuente y con decisiones humanas verificables.
+- Documentación del código Python en español siguiendo el estilo Doxygen de docs/conventions.md; no añadir encabezados a `__init__.py` vacíos.
 - Entorno de ejecución local con Docker Compose y servicios api y db.
 
 ## Siguiente etapa
@@ -30,7 +31,7 @@ develop concentra la integración y main se reserva para la entrega estable. Las
 Cada integrante analiza los requisitos de su módulo, elabora y revisa su especificación, define el plan y las tareas, e implementa mediante TDD. Coordinar en el equipo los contratos concretos, las sesiones de persistencia y los cambios en infraestructura compartida. El avance de cada módulo se mantiene en su tasks.md.
 
 ### Avance por módulo
-- **Orders (Marco Girotto)**: Documentos SDD completados. Implementación TDD finalizada:
+- **Orders (Marco Girotto)**: Documentos SDD completados. Implementación del módulo con adaptadores simulados, según la evidencia aportada por Marco:
   - **Dominio**: T-ORD-01 (cálculo total con snapshots, RN-06), T-ORD-02 (transiciones confirmación, RN-02, RN-05) → 8 tests PASSED.
   - **Aplicación**: T-ORD-03 (rollback stock insuficiente, RN-03), T-ORD-04 (confirmación exitosa, RN-04), T-ORD-08 (crear pedido), T-ORD-09 (agregar ítem con snapshot), T-ORD-10 (consultar pedido), T-ORD-11 (listar pedidos) → 22 tests PASSED.
   - **Persistencia**: T-ORD-06 (modelos + mapper UUID PK/FK), T-ORD-07 (repositorio SQLAlchemy) → 26 tests PASSED.
@@ -38,12 +39,12 @@ Cada integrante analiza los requisitos de su módulo, elabora y revisa su especi
   - **HTTP**: T-ORD-05/T-ORD-12 (router FastAPI: confirmación + CRUD completo) → 19 tests PASSED, mapeo excepciones → códigos HTTP.
   - **Suite total**: 83/83 tests PASSED (1 bootstrap + 12 dominio + 22 aplicación + 26 persistencia + 7 fake + 19 HTTP).
   - **`tasks.md`**: T-ORD-01 a T-ORD-12 marcados como completados.
-- **Identity (Javier Otero)**: Pendiente de especificación.
+- **Identity (Javier Otero)**: Especificación publicada en su rama; plan en revisión local.
 - **Inventory (Gustavo Morales)**: Pendiente de especificación.
 
 ## Última verificación
 
-Suite completa **83/83 tests PASSED**. Endpoints implementados:
+Marco reporta **83/83 tests PASSED** en su entorno. El PR #5 se integró en develop como base de integración; CI falló en checkout antes de ejecutar dependencias, migraciones y pruebas. No se acredita una ejecución independiente. Endpoints implementados:
 - ✅ POST /orders (crear en DRAFT)
 - ✅ POST /orders/{id}/items (agregar ítem con snapshot RN-01, validación cantidad>0)
 - ✅ GET /orders/{id} (consultar propio RN-07)

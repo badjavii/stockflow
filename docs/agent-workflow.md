@@ -21,6 +21,6 @@ Para cada ciclo TDD registrar comando, resultado real, criterio y referencia a c
 
 ## Registro
 
-AGENTS.md establece el registro obligatorio al finalizar cada interacción relevante. El agente añade el prompt (literal o normalizado con indicación expresa) y una síntesis técnica fiel de su respuesta al archivo de su módulo, sin código fuente, secretos ni datos innecesarios. Fecha, agente y etapa se presentan como metadatos separados. Cada integrante revisa los registros antes del commit; no se crea un commit por interacción.
+AGENTS.md establece el registro obligatorio al finalizar cada interacción relevante. El agente registra el prompt con una redacción clara, técnica y concisa que conserve fielmente el propósito, las instrucciones y las restricciones de la solicitud, y documenta en la respuesta los resultados, decisiones y verificaciones reales de forma directa, sin código fuente, explicaciones innecesarias, secretos ni datos innecesarios. Fecha, agente y etapa se presentan como líneas independientes. Cada integrante revisa los registros antes del commit; no se crea un commit por interacción.
 
 Esta es una instrucción de trabajo, no un capturador externo ni una garantía de que todos los agentes admitan escritura en modo de planificación. En sesiones de solo lectura el agente devuelve la entrada para que el integrante la guarde. El índice es docs/PROMPTS.md. El historial original, si se exporta, permanece en .local/ y fuera de Git.
