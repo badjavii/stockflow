@@ -96,7 +96,7 @@ Tercer bloque. Requiere el catálogo y la consulta de disponibilidad. Las rutas 
 
 ## T-INV-09. Concurrencia y recuperación
 
-- [ ] Completada
+- [x] Completada
 
 **Capa:** Integración y regresión
 
@@ -114,4 +114,4 @@ Tercer bloque. Requiere el catálogo y la consulta de disponibilidad. Las rutas 
 
 **Criterio de verificación:** Releer tras reiniciar y comparar estado, ítems, total derivado y saldos. Ejecutar regresión de Orders e Inventory antes de activar el adaptador.
 
-**Evidencia TDD:** Pendiente. Registrar RED, GREEN, refactorización si aplica y regresión con comandos, resultados y referencias reales.
+**Evidencia TDD:** Pruebas de regresión sin cambios funcionales, aprobadas en la primera ejecución. En Docker con PostgreSQL 17, `python -m pytest -q -p no:cacheprovider --tb=short --disable-warnings` aprobó 122 pruebas y 19 subpruebas con 65 advertencias. test_concurrency.py sincronizó dos sesiones en cada carrera y test_confirmation.py verificó líneas repetidas y reversión. Comprobación local adicional con reinicio real y volumen conservado: mismo pedido CONFIRMED, dos ítems, precios, impuestos, total 11.00 y saldos 0 y 3.

@@ -348,3 +348,18 @@ Se verificó el commit 83e92d5 en origin/gustavo/inventory. T-INV-08 integra con
 
 ### Observaciones
 Fase 6 local sin publicar. Pendientes T-INV-09 y la aceptación con Identity de T-INV-14.
+
+## INV-024. Publicación de fase 6 y regresión de fase 7
+
+- **Fecha:** 2026-12-16 16:30 -04:00
+- **Agente:** Codex
+- **Etapa:** revisión
+
+### Prompt
+Publicar el avance de fase 6 y continuar con la fase siguiente del árbol local.
+
+### Respuesta
+Se verificó el commit 0a88b68 en origin/gustavo/inventory. T-INV-09 añadió pruebas de líneas repetidas y tres carreras en PostgreSQL 17. Pytest aprobó 122 pruebas y 19 subpruebas con 65 advertencias. Una verificación local adicional confirmó que el pedido y los saldos permanecieron idénticos tras reiniciar PostgreSQL conservando el volumen.
+
+### Observaciones
+Fase 7 local sin publicar. T-INV-14 sigue pendiente de Identity.

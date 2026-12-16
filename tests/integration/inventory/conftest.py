@@ -18,7 +18,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.schema import CreateSchema, DropSchema
 
@@ -77,3 +77,19 @@ def catalog(database, monkeypatch):
     monkeypatch.setattr(router, "get_engine", lambda: database)
     monkeypatch.setitem(app.dependency_overrides, router.get_verifier, lambda: verify)
     return client
+
+
+@pytest.fixture
+def draft(database):
+    """@brief Crea un pedido vacío cuyo propietario puede agregar productos."""
+    owner, order = uuid4(), uuid4()
+    with database.begin() as conn:
+        conn.execute(
+            text("INSERT INTO users(id,email,hashed_password) VALUES (:id,'buyer@example.invalid','unused')"),
+            {"id": owner},
+        )
+        conn.execute(
+            text("INSERT INTO orders(id,customer_id) VALUES (:id,:owner)"),
+            {"id": order, "owner": owner},
+        )
+    return owner, order

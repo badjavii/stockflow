@@ -22,22 +22,6 @@ from app.orders.adapters.outbound.persistence.repository import SqlAlchemyOrderR
 
 
 @pytest.fixture
-def draft(database):
-    """@brief Crea un pedido vacío cuyo propietario puede agregar productos."""
-    owner, order = uuid4(), uuid4()
-    with database.begin() as conn:
-        conn.execute(
-            text("INSERT INTO users(id,email,hashed_password) VALUES (:id,'buyer@example.invalid','unused')"),
-            {"id": owner},
-        )
-        conn.execute(
-            text("INSERT INTO orders(id,customer_id) VALUES (:id,:owner)"),
-            {"id": order, "owner": owner},
-        )
-    return owner, order
-
-
-@pytest.fixture
 def purchase(draft, catalog):
     """@brief Incorpora dos productos con precios e impuestos conocidos."""
     owner, order = draft
@@ -136,3 +120,27 @@ def test_commit_failure(database, draft, purchase, catalog):
     ) as client:
         assert client.post(f"/orders/{order}/confirm").status_code == 500
     assert snapshot(database, order) == before
+
+
+@pytest.mark.parametrize("units,expected", [(4, 200), (3, 422)])
+def test_repeated_lines(database, draft, purchase, catalog, units, expected):
+    """
+    @brief Confirma según la suma de líneas de un mismo producto.
+    @details Inserta la segunda línea directamente porque el alta ordinaria las fusiona.
+    """
+    owner, order = draft
+    with database.begin() as conn:
+        conn.execute(text("UPDATE products SET stock=:units WHERE id=:id"),
+                     {"units": units, "id": purchase[0]})
+        conn.execute(text(
+            "INSERT INTO order_items (id, order_id, product_id, unit_price, tax_rate, quantity) "
+            "VALUES (:id, :order, :product, 2.50, 0.10, 2)"
+        ), {"id": uuid4(), "order": order, "product": purchase[0]})
+    before = snapshot(database, order)
+    with catalog("CUSTOMER", owner) as client:
+        assert client.post(f"/orders/{order}/confirm").status_code == expected
+    after = snapshot(database, order)
+    if expected == 200:
+        assert after == ("CONFIRMED", Decimal("16.50"), {"Caja": 0, "Lápiz": 3})
+    else:
+        assert after == before
