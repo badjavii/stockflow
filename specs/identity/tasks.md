@@ -17,9 +17,9 @@ Estado: aprobada para ejecución secuencial. Basado en [spec.md](spec.md) y [pla
 
 ## T-ID-01. Dominio y contratos
 
-- [ ] Completada
+- [x] Completada
 
-**Estado de ejecución:** Pendiente.
+**Estado de ejecución:** Completada.
 
 **Objetivo:** Establecer el núcleo puro de dominio de Identity & Access (`User`, `Role`, `AuthenticatedUser`, invariantes y excepciones) y los puertos pequeños de aplicación (`UserRepository`, `PasswordHasher`, `TokenService`), junto con los dobles en memoria y pruebas unitarias sin dependencias externas.
 
@@ -52,7 +52,12 @@ Estado: aprobada para ejecución secuencial. Basado en [spec.md](spec.md) y [pla
 - Ciclo TDD (RED → GREEN → REFACTOR → REGRESIÓN) ejecutado y registrado con `python -m pytest tests/unit/identity/test_domain.py -v`.
 - Inspección de imports confirmando aislamiento del núcleo (`RNF-06`).
 
-**Evidencia TDD:** Pendiente hasta ejecutar.
+**Evidencia TDD:**
+- **RED (inicial):** `.venv/bin/python -m pytest tests/unit/identity/ -v` → `21 failed, 2 passed in 0.17s` (fallos esperados sobre esqueletos iniciales).
+- **GREEN (inicial):** `.venv/bin/python -m pytest tests/unit/identity/ -v` → `23 passed in 0.05s` tras implementar dominio, puertos y dobles.
+- **REFACTOR:** extracción de `normalize_email()` y validación de `UUID`/`Role` en `TokenPayload.__post_init__()`.
+- **RED (ajustes de revisión):** `.venv/bin/python -m pytest tests/unit/identity/ -v` → `11 failed, 23 passed in 0.18s` (9 casos negativos adicionales de sintaxis de correo, fechas naive/no-UTC en `created_at`/`updated_at`, UUID duplicado y segundo `ADMIN` en `FakeUserRepository`).
+- **GREEN y REGRESIÓN final:** ajustes en `password_hasher.py` (terminología hashing), `user_repository.py` (`@exception` en `add`), `models.py` (`_validate_utc_datetime` y `_has_valid_email_syntax`) y `fakes.py` (`IdentityPersistenceError` por UUID duplicado y `AdminBootstrapConflictError` por segundo `ADMIN`). Ejecución: `.venv/bin/python -m pytest tests/unit/identity/ -v` → `34 passed in 0.05s`; regresión completa `.venv/bin/python -m pytest -v` → `117 passed, 7 warnings in 1.08s` (`1` bootstrap + `34` Identity + `82` Orders; `0` fallos). Pendiente de commit tras auditoría.
 
 ---
 

@@ -126,3 +126,52 @@ Se aplicaron las precisiones técnicas solicitadas en `specs/identity/spec.md` y
 ### Observaciones
 
 Pendiente de revisión de `specs/identity/tasks.md` por Javier Otero antes de comenzar inmediatamente la implementación TDD de `T-ID-01`.
+
+## ID-006. Implementación TDD de T-ID-01 (Dominio y contratos)
+
+- **Fecha:** 2026-12-16 12:55 -04:00
+- **Agente:** Antigravity (Gemini 4 Hydrogen, RED / GREEN / refactor)
+- **Etapa:** GREEN
+
+### Prompt
+
+Ejecutar exclusivamente la tarea `T-ID-01` (Dominio y contratos) sobre `javier/identity` siguiendo `AGENTS.md`, `memory.md`, la constitución, `docs/conventions.md`, `specs/identity/spec.md`, `specs/identity/plan.md` y `specs/identity/tasks.md`.
+
+Desarrollar mediante TDD (`RED`, `GREEN`, `REFACTOR`, `REGRESIÓN`) `app/identity/domain/models.py`, `app/identity/domain/exceptions.py`, `app/identity/application/ports/user_repository.py`, `password_hasher.py`, `token_service.py`, `tests/unit/identity/__init__.py`, `tests/unit/identity/fakes.py` y `tests/unit/identity/test_domain.py`, aplicando `typing.Protocol`, la convención Doxygen con autoría de Javier Otero, separación entre `password_hash` en `User` y validador independiente de contraseñas en texto plano, ocultación de `password_hash` en representaciones, ausencia de dependencias externas en el núcleo, datos sintéticos y sin modificar ORM existente, migraciones, Orders, Inventory, infraestructura común ni realizar commits.
+
+### Respuesta
+
+Ante la ausencia de `pytest` en el Python del sistema (`3.14.8`), Javier autorizó crear `.venv` local con Python `3.12.16` vía `uv` e instalar `requirements.txt` (sin modificar dependencias ni el repositorio).
+
+Se ejecutó el ciclo TDD completo para `T-ID-01`:
+- **RED:** con esqueletos de contratos y `tests/unit/identity/test_domain.py` (23 casos sintéticos), `.venv/bin/python -m pytest tests/unit/identity/ -v` produjo `21 failed, 2 passed in 0.17s` por ausencia de normalización/validación de correo, ocultación de `password_hash`, validación de `Role`, política de contraseñas `15–128`, inmutabilidad de `AuthenticatedUser`/`TokenPayload` y lógica de los dobles.
+- **GREEN:** se implementaron `Role`, `User` (`password_hash` con `repr=False`), `AuthenticatedUser`, `validate_email`, `validate_password` (`15–128` caracteres sin alterar contenido ni solo espacios), la jerarquía `IdentityError`, los tres protocolos (`UserRepository`, `PasswordHasher`, `TokenService` con `TokenPayload`) y `FakeUserRepository`, `FakePasswordHasher` y `FakeTokenService`, obteniendo `23 passed in 0.05s`.
+- **REFACTOR y REGRESIÓN:** se extrajo `normalize_email()` para reutilizarla en `validate_email()` y `FakeUserRepository.get_by_email()`, y se añadió validación de `UUID`/`Role` en `TokenPayload.__post_init__()`. La regresión con `.venv/bin/python -m pytest tests/unit/identity/ -v` dio `23 passed in 0.05s` y `.venv/bin/python -m pytest -v` dio `106 passed, 7 warnings in 2.77s` (`1` bootstrap + `23` Identity + `82` Orders; `0` fallos). Todos los archivos no vacíos cumplen la convención Doxygen y `tests/unit/identity/__init__.py` permanece vacío.
+
+Se actualizaron `T-ID-01` en `specs/identity/tasks.md` y `specs/identity/README.md` sin tocar `T-ID-02` ni realizar commits.
+
+### Observaciones
+
+Pendiente de auditoría y commit de `T-ID-01` por Javier Otero antes de comenzar `T-ID-02`.
+
+## ID-007. Ajustes de revisión TDD sobre T-ID-01
+
+- **Fecha:** 2026-12-16 13:12 -04:00
+- **Agente:** Antigravity (Gemini 4 Hydrogen, RED / GREEN / refactor)
+- **Etapa:** refactor
+
+### Prompt
+
+Aplicar mediante TDD los ajustes puntuales previos al commit de `T-ID-01`: corregir la terminología Doxygen de `PasswordHasher` a hashing, validar que `created_at` y `updated_at` (si está presente) sean fechas conscientes de zona horaria coherentes con UTC rechazando fechas sin zona horaria, documentar `EmailAlreadyExistsError`, `AdminBootstrapConflictError` e `IdentityPersistenceError` en `UserRepository.add`, impedir sobrescritura por UUID duplicado y limitar a un máximo de un `ADMIN` en `FakeUserRepository`, y reforzar la validación sintáctica básica del correo con casos negativos sin dependencias externas ni cambios en la política de normalización. Ejecutar primero RED y luego GREEN y regresión con `.venv/bin/python`, actualizar `specs/identity/tasks.md`, mantener la convención Doxygen y no tocar `T-ID-02`, Orders, Inventory, infraestructura común ni hacer commits.
+
+### Respuesta
+
+Se ejecutó el ciclo TDD para los ajustes solicitados:
+- **RED:** se añadieron en `tests/unit/identity/test_domain.py` 9 casos negativos de sintaxis de correo (puntos consecutivos o en extremos, guiones inválidos en dominio, TLD insuficiente y `@` múltiple), validación de fechas UTC frente a naive y offsets distintos de UTC en `created_at`/`updated_at`, y pruebas en `FakeUserRepository` para UUID duplicado y segundo `ADMIN`. `.venv/bin/python -m pytest tests/unit/identity/ -v` registró `11 failed, 23 passed in 0.18s`.
+- **GREEN y regresión:** se corrigió la terminología en `app/identity/application/ports/password_hasher.py`, se documentaron las tres excepciones en `UserRepository.add`, se añadieron `_validate_utc_datetime()` y `_has_valid_email_syntax()` en `app/identity/domain/models.py` (sin dependencias externas y preservando la normalización `strip().lower()` y límite de 255 caracteres) y se actualizaron las validaciones en `tests/unit/identity/fakes.py`. La ejecución de `.venv/bin/python -m pytest tests/unit/identity/ -v` obtuvo `34 passed in 0.05s` y `.venv/bin/python -m pytest -v` obtuvo `117 passed, 7 warnings in 1.08s` (`1` bootstrap + `34` Identity + `82` Orders; `0` fallos).
+
+Se actualizaron la evidencia de `T-ID-01` en `specs/identity/tasks.md` y el conteo en `specs/identity/README.md` sin iniciar `T-ID-02` ni realizar commits.
+
+### Observaciones
+
+Ajustes de `T-ID-01` verificados; pendiente de revisión final y commit por Javier Otero antes de comenzar `T-ID-02`.
