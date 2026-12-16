@@ -262,3 +262,43 @@ Se añadieron en [test_bootstrap_admin.py](../../tests/unit/identity/test_bootst
 ### Observaciones
 
 Corrección puntual de `T-ID-03` verificada y lista para revisión final y commit por Javier Otero antes de comenzar `T-ID-04`.
+
+---
+
+## ID-012. Implementación TDD de T-ID-04 (Autenticación y autorización)
+
+- **Fecha:** 2026-12-16 18:37 -04:00
+- **Agente:** Antigravity (Gemini 4 Hydrogen, RED / GREEN / refactor)
+- **Etapa:** GREEN
+
+### Prompt
+
+Implementar mediante TDD exclusivamente la tarea `T-ID-04` (autenticación y autorización) de Identity & Access en `javier/identity`, siguiendo `AGENTS.md`, `memory.md`, la convención Doxygen con autoría de Javier Otero y los documentos SDD aprobados. Desarrollar `PyJWTTokenService` (`HS256`, clave mínima de 32 bytes, TTL predeterminado de 60 minutos, claims `sub`, `role`, `iat` y `exp` en `NumericDate` UTC, validación estricta sin desactivar comprobaciones de PyJWT ni exponer tokens o claves en `InvalidTokenError`), `AuthenticateUser` (validación/normalización de correo, preservación exacta de contraseña, verificación sintética de hash en cuentas inexistentes sin generar un nuevo hash costoso por intento fallido ni afirmar tiempo constante absoluto, rechazo uniforme con `InvalidCredentialsError` y propagación de errores inesperados), `ResolveAuthenticatedUser` (`UserNotFoundError`, `InactiveUserError`, `RoleMismatchError`, retornando únicamente `AuthenticatedUser(user_id, role)`) y `authorization.py` (separando `ADMIN` y `CUSTOMER` con `InsufficientPermissionsError` sin herencia implícita de permisos de cliente para `ADMIN`). Actualizar `specs/identity/tasks.md`, `specs/identity/README.md` y registrar la interacción como `ID-012` en `docs/prompts/identity.md`, sin iniciar `T-ID-05`, modificar otros módulos ni realizar commits o pushes.
+
+### Respuesta
+
+Se ejecutó el ciclo TDD creando los esqueletos y pruebas en [test_jwt_token_service.py](../../tests/unit/identity/test_jwt_token_service.py), [test_authenticate_user.py](../../tests/unit/identity/test_authenticate_user.py), [test_resolve_identity.py](../../tests/unit/identity/test_resolve_identity.py) y [test_authorization.py](../../tests/unit/identity/test_authorization.py) (`38 failed in 0.34s` en RED). Se implementaron [jwt_token_service.py](../../app/identity/adapters/outbound/jwt_token_service.py), [authenticate_user.py](../../app/identity/application/authenticate_user.py), [resolve_identity.py](../../app/identity/application/resolve_identity.py) y [authorization.py](../../app/identity/application/authorization.py) (`38 passed, 1 warning in 0.68s` en GREEN inicial). En refactorización se ajustó el caso `HS384` con clave de 48 bytes para eliminar la advertencia de PyJWT y se agregó validación/prueba para `iat` futuro, obteniendo: `.venv/bin/python -m pytest tests/unit/identity/test_jwt_token_service.py tests/unit/identity/test_authenticate_user.py tests/unit/identity/test_resolve_identity.py tests/unit/identity/test_authorization.py -v` -> `39 passed in 0.59s`; `.venv/bin/python -m pytest tests/unit/identity/ -v` -> `139 passed in 2.03s`; `.venv/bin/python -m pytest tests/unit/ -v` -> `221 passed, 7 warnings in 2.36s`; y `.venv/bin/python -m pytest -v` (sin `TEST_DATABASE_URL`) -> `222 passed, 17 skipped, 7 warnings in 2.75s` (las 17 omitidas requieren PostgreSQL 17 temporal con `TEST_DATABASE_MARKER`). Se actualizaron `specs/identity/tasks.md` y `specs/identity/README.md` marcando `T-ID-04` como completada.
+
+### Observaciones
+
+Implementación y verificación unitaria/regresión de `T-ID-04` completadas; pendiente de revisión, auditoría y commit por Javier Otero antes de comenzar `T-ID-05`.
+
+---
+
+## ID-013. Ajustes defensivos TDD en PyJWTTokenService y AuthenticateUser (T-ID-04)
+
+- **Fecha:** 2026-12-16 18:45 -04:00
+- **Agente:** Antigravity (Gemini 4 Hydrogen, RED / GREEN / revisión)
+- **Etapa:** revisión
+
+### Prompt
+
+Realizar antes del commit de `T-ID-04` ajustes defensivos mediante TDD: verificar el manejo en `PyJWTTokenService` de claims temporales `iat` y `exp` con valores no finitos (`NaN`, `±inf`), enteros extremadamente grandes y tipos que provoquen `OverflowError` traduciéndolos a `InvalidTokenError` sin exponer token ni clave; mantener activadas las comprobaciones criptográficas y temporales de PyJWT; revisar y documentar la coherencia entre el reloj inyectable y las validaciones internas de PyJWT evitando esperas artificiales; comprobar que el hash sintético usado por `AuthenticateUser` es válido para `Argon2PasswordHasher` y nunca permite autenticar cuentas inexistentes; y conservar la propagación de errores inesperados. Actualizar `specs/identity/tasks.md`, `specs/identity/README.md` y registrar como `ID-013` en `docs/prompts/identity.md` manteniendo Doxygen, sin comenzar `T-ID-05`, modificar otros módulos ni hacer commits/pushes.
+
+### Respuesta
+
+Se añadieron las pruebas correspondientes en [test_jwt_token_service.py](../../tests/unit/identity/test_jwt_token_service.py) y [test_authenticate_user.py](../../tests/unit/identity/test_authenticate_user.py), reproduciendo en RED un fallo por `OverflowError` no traducido en `exp=10**400` (`1 failed, 45 passed in 0.92s`). Se ajustó [jwt_token_service.py](../../app/identity/adapters/outbound/jwt_token_service.py) para capturar `OverflowError` en `_parse_numeric_date`, `decode_access_token` y validación de `expire_minutes`, y se documentó la coherencia entre el reloj inyectable y las verificaciones `verify_exp`/`verify_iat` de PyJWT. En GREEN y regresión: `.venv/bin/python -m pytest tests/unit/identity/test_jwt_token_service.py tests/unit/identity/test_authenticate_user.py -v` -> `46 passed in 0.79s`; `.venv/bin/python -m pytest tests/unit/identity/ -v` -> `154 passed in 2.31s`; `.venv/bin/python -m pytest tests/unit/ -v` -> `236 passed, 7 warnings in 2.78s`; y `.venv/bin/python -m pytest -v` (sin `TEST_DATABASE_URL`) -> `237 passed, 17 skipped, 7 warnings in 2.65s`. Se actualizaron `specs/identity/tasks.md` y `specs/identity/README.md`.
+
+### Observaciones
+
+Ajustes defensivos de `T-ID-04` verificados; pendiente de revisión final y commit por Javier Otero antes de comenzar `T-ID-05`.

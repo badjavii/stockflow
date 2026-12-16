@@ -163,9 +163,9 @@ Estado: aprobada para ejecución secuencial. Basado en [spec.md](spec.md) y [pla
 
 ## T-ID-04. Autenticación y autorización
 
-- [ ] Completada
+- [x] Completada
 
-**Estado de ejecución:** Pendiente.
+**Estado de ejecución:** Completada. Verificada con pruebas unitarias reales de PyJWT/Argon2 y regresión completa sin PostgreSQL.
 
 **Objetivo:** Implementar el adaptador JWT (`PyJWTTokenService`), los casos de uso `AuthenticateUser` y `ResolveAuthenticatedUser` y las reglas de autorización por perfil (`ADMIN` vs `CUSTOMER`), validando existencia, estado activo (`is_active=True`) y perfil vigente del usuario.
 
@@ -195,7 +195,21 @@ Estado: aprobada para ejecución secuencial. Basado en [spec.md](spec.md) y [pla
 **Criterios de verificación:**
 - Ciclo TDD ejecutado con `python -m pytest tests/unit/identity/ -v` sin requerir PostgreSQL y regresión completa de `T-ID-01` a `T-ID-03`.
 
-**Evidencia TDD:** Pendiente hasta ejecutar.
+**Evidencia TDD:**
+- **RED:** Tras crear los esqueletos mínimos (`NotImplementedError`), las pruebas unitarias en `tests/unit/identity/test_jwt_token_service.py`, `tests/unit/identity/test_authenticate_user.py`, `tests/unit/identity/test_resolve_identity.py` y `tests/unit/identity/test_authorization.py` fallaron según lo previsto: `.venv/bin/python -m pytest tests/unit/identity/test_jwt_token_service.py tests/unit/identity/test_authenticate_user.py tests/unit/identity/test_resolve_identity.py tests/unit/identity/test_authorization.py -v` -> `38 failed in 0.34s`.
+- **GREEN:** Implementados `PyJWTTokenService` (`HS256`, clave mínima de `32` bytes, claims obligatorios `sub`, `role`, `iat`, `exp`, rechazo sin exponer secreto ni token), `AuthenticateUser` (normalización de correo, preservación exacta de contraseña, verificación dummy sintética sin llamar a `hash()` cuando el usuario no existe, rechazo uniforme con `InvalidCredentialsError` y propagación de errores inesperados), `ResolveAuthenticatedUser` (`UserNotFoundError`, `InactiveUserError`, `RoleMismatchError`, retorno exclusivo de `AuthenticatedUser`) y `authorization.py` (`authorize_role`, `ensure_admin`, `ensure_customer` sin herencia implícita de `ADMIN` sobre `CUSTOMER`). Ejecución: `.venv/bin/python -m pytest tests/unit/identity/test_jwt_token_service.py tests/unit/identity/test_authenticate_user.py tests/unit/identity/test_resolve_identity.py tests/unit/identity/test_authorization.py -v` -> `38 passed, 1 warning in 0.68s`.
+- **REFACTOR y REGRESIÓN:** Se eliminó el `InsecureKeyLengthWarning` en el caso de algoritmo `HS384` usando una clave sintética de 48 bytes en la prueba correspondiente, y se añadió la validación y caso de prueba para `iat` futuro (`iat > now_ts`). Verificación inicial:
+  - `.venv/bin/python -m pytest tests/unit/identity/test_jwt_token_service.py tests/unit/identity/test_authenticate_user.py tests/unit/identity/test_resolve_identity.py tests/unit/identity/test_authorization.py -v` -> `39 passed in 0.59s`.
+  - `.venv/bin/python -m pytest tests/unit/identity/ -v` -> `139 passed in 2.03s` (incluye verificación de independencia de `app/identity/domain` y `app/identity/application`).
+  - `.venv/bin/python -m pytest tests/unit/ -v` -> `221 passed, 7 warnings in 2.36s` (`139` de Identity + `82` de Orders; los 7 warnings son preexistentes en `app/orders/` y `TestClient`).
+  - `.venv/bin/python -m pytest -v` (sin `TEST_DATABASE_URL`) -> `222 passed, 17 skipped, 7 warnings in 2.75s` (las 17 omitidas corresponden a las pruebas de integración de `T-ID-02` y `T-ID-03` que requieren instancia PostgreSQL 17 temporal con `TEST_DATABASE_MARKER`).
+- **AJUSTES DEFENSIVOS POST-AUDITORÍA (`T-ID-04`):**
+  - **RED:** Se añadieron casos en `tests/unit/identity/test_jwt_token_service.py` (claims `iat`/`exp` con `10**400` produciendo `OverflowError`, `NaN`/`±inf`, cadenas/listas/diccionarios/`None` y prueba determinista de reloj inyectado frente a validaciones activas de PyJWT) y en `tests/unit/identity/test_authenticate_user.py` (validez del hash Argon2id sintético e imposibilidad de autenticar usuarios inexistentes). Ejecución RED: `.venv/bin/python -m pytest tests/unit/identity/test_jwt_token_service.py tests/unit/identity/test_authenticate_user.py -v` -> `1 failed, 45 passed in 0.92s` (`OverflowError` no capturado en `exp=10**400`).
+  - **GREEN y REGRESIÓN FINAL:** Se capturó `OverflowError` en `_parse_numeric_date`, `decode_access_token` y validación de `expire_minutes` en `__init__` traduciéndolo a `InvalidTokenError`/`ValueError`, y se documentó la interacción del reloj inyectable con `verify_exp`/`verify_iat` de PyJWT. Resultados finales:
+    - `.venv/bin/python -m pytest tests/unit/identity/test_jwt_token_service.py tests/unit/identity/test_authenticate_user.py -v` -> `46 passed in 0.79s`.
+    - `.venv/bin/python -m pytest tests/unit/identity/ -v` -> `154 passed in 2.31s`.
+    - `.venv/bin/python -m pytest tests/unit/ -v` -> `236 passed, 7 warnings in 2.78s`.
+    - `.venv/bin/python -m pytest -v` (sin `TEST_DATABASE_URL`) -> `237 passed, 17 skipped, 7 warnings in 2.65s`.
 
 ---
 
