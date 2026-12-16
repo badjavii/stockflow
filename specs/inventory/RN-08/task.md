@@ -8,7 +8,7 @@ Primer bloque. Establece la base del catálogo. Las rutas internas parten de `ap
 
 ## T-INV-10. Producto e invariantes
 
-- [ ] Completada
+- [x] Completada
 
 **Capa:** Dominio
 
@@ -26,11 +26,11 @@ Primer bloque. Establece la base del catálogo. Las rutas internas parten de `ap
 
 **Criterio de verificación:** Comprobar precisión decimal e invariantes sin base de datos.
 
-**Evidencia TDD:** Pendiente. Registrar RED, GREEN, refactorización si aplica y regresión con comandos, resultados y referencias reales.
+**Evidencia TDD:** `python -m unittest discover -s tests/unit/inventory` sobre `tests/unit/inventory/test_product.py`. RED con cinco subcasos de saldo inválido aceptados. GREEN con 3 pruebas aprobadas. Tras consolidar imports, regresión con `-v` y 3 pruebas aprobadas. Alcance de dominio.
 
 ## T-INV-11. Alta y consultas del catálogo
 
-- [ ] Completada
+- [x] Completada
 
 **Capa:** Aplicación
 
@@ -48,11 +48,11 @@ Primer bloque. Establece la base del catálogo. Las rutas internas parten de `ap
 
 **Criterio de verificación:** Comprobar que CUSTOMER no invoca el puerto de escritura y que las consultas no mutan productos.
 
-**Evidencia TDD:** Pendiente. Registrar RED, GREEN, refactorización si aplica y regresión con comandos, resultados y referencias reales.
+**Evidencia TDD:** `python -m unittest discover -s tests/unit/inventory`. RED con dos fallos de autorización en alta y lectura. GREEN con 11 pruebas aprobadas. Regresión con `-v` tras centralizar permisos de lectura, 11 aprobadas. Sin HTTP ni base de datos.
 
 ## T-INV-12. Persistencia y migración del catálogo
 
-- [ ] Completada
+- [x] Completada
 
 **Capa:** Persistencia
 
@@ -70,11 +70,11 @@ Primer bloque. Establece la base del catálogo. Las rutas internas parten de `ap
 
 **Criterio de verificación:** Contrastar metadatos, recuperar precios y saldos en otra sesión y verificar que las tablas previas se conservan.
 
-**Evidencia TDD:** Pendiente. Registrar RED, GREEN, refactorización si aplica y regresión con comandos, resultados y referencias reales.
+**Evidencia TDD:** RED en PostgreSQL 17 por ausencia de products. GREEN con migración, reversión, actualización desde 508bfd71d702, comprobación de metadatos, rollback y restricción de saldo. Regresión en Docker con PostgreSQL 17 y Python 3.12, `python -m pytest -q -p no:cacheprovider --tb=short --disable-warnings` con 101 pruebas y 19 subpruebas aprobadas, 19 advertencias.
 
 ## T-INV-13. Autenticación y rutas de productos
 
-- [ ] Completada
+- [x] Completada
 
 **Capa:** Adaptador HTTP
 
@@ -92,7 +92,7 @@ Primer bloque. Establece la base del catálogo. Las rutas internas parten de `ap
 
 **Criterio de verificación:** Contrastar respuestas y comprobar que los rechazos no escriben ni exponen secretos.
 
-**Evidencia TDD:** Pendiente. Registrar RED, GREEN, refactorización si aplica y regresión con comandos, resultados y referencias reales.
+**Evidencia TDD:** RED con rutas ausentes (404). GREEN con verificador y repositorio inyectados. Sin Identity se exige 401. La aceptación con JWT real corresponde a T-INV-14. Regresión Docker con `python -m pytest -q -p no:cacheprovider --tb=short --disable-warnings`, 108 pruebas y 19 subpruebas aprobadas, 19 advertencias.
 
 ## T-INV-14. Aceptación integrada del catálogo
 

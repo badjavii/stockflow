@@ -20,9 +20,10 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-# Import models from both modules and use a single MetaData or Base
+# Import models from all modules and use a single MetaData or Base
 from app.orders.adapters.outbound.persistence.models import Base as OrdersBase
 from app.identity.adapters.outbound.persistence.models import Base as IdentityBase
+from app.inventory.adapters.outbound.persistence.models import Base as InventoryBase
 from sqlalchemy import MetaData
 
 # Merge metadata
@@ -31,6 +32,8 @@ for t in OrdersBase.metadata.tables.values():
     t.tometadata(target_metadata)
 for t in IdentityBase.metadata.tables.values():
     t.tometadata(target_metadata)
+for t in InventoryBase.metadata.tables.values():
+    t.to_metadata(target_metadata)
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:

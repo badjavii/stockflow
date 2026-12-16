@@ -8,7 +8,7 @@ Segundo bloque. Requiere el catálogo persistente. Las rutas internas parten de 
 
 ## T-INV-01. Disponibilidad de un producto
 
-- [ ] Completada
+- [x] Completada
 
 **Capa:** Dominio
 
@@ -26,11 +26,11 @@ Segundo bloque. Requiere el catálogo persistente. Las rutas internas parten de 
 
 **Criterio de verificación:** Comprobar el booleano y que el saldo original permanezca intacto.
 
-**Evidencia TDD:** Pendiente. Registrar RED, GREEN, refactorización si aplica y regresión con comandos, resultados y referencias reales.
+**Evidencia TDD:** `python -m unittest discover -s tests/unit/inventory`. RED con cuatro incrementos inválidos aceptados. GREEN con 11 pruebas aprobadas. Regresión con `-v` tras centralizar permisos de lectura, 11 aprobadas. Sin HTTP ni base de datos.
 
 ## T-INV-02. Consulta de disponibilidad
 
-- [ ] Completada
+- [x] Completada
 
 **Capa:** Aplicación
 
@@ -48,11 +48,11 @@ Segundo bloque. Requiere el catálogo persistente. Las rutas internas parten de 
 
 **Criterio de verificación:** Comprobar las llamadas al doble y distinguir un fallo de lectura de una respuesta negativa.
 
-**Evidencia TDD:** Pendiente. Registrar RED, GREEN, refactorización si aplica y regresión con comandos, resultados y referencias reales.
+**Evidencia TDD:** RED inicial por ausencia de application.availability. GREEN con 17 pruebas de unittest en tests/unit/inventory. Regresión en Docker con PostgreSQL 17 y Python 3.12, `python -m pytest -q -p no:cacheprovider --tb=short --disable-warnings` con 101 pruebas y 19 subpruebas aprobadas, 19 advertencias.
 
 ## T-INV-03. Lectura en PostgreSQL
 
-- [ ] Completada
+- [x] Completada
 
 **Capa:** Persistencia
 
@@ -70,7 +70,7 @@ Segundo bloque. Requiere el catálogo persistente. Las rutas internas parten de 
 
 **Criterio de verificación:** Contrastar el valor leído con el persistido y verificar que no se emitieron escrituras.
 
-**Evidencia TDD:** Pendiente. Registrar RED, GREEN, refactorización si aplica y regresión con comandos, resultados y referencias reales.
+**Evidencia TDD:** RED por lector ausente. PostgreSQL 17 verificó ausencia y saldos cero y positivo en dos sesiones de solo lectura. Regresión Docker con `python -m pytest -q -p no:cacheprovider --tb=short --disable-warnings`, 108 pruebas y 19 subpruebas aprobadas, 19 advertencias.
 
 ## T-INV-04. Integración de la incorporación
 

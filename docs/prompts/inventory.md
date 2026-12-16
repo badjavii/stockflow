@@ -228,3 +228,93 @@ Se verificó la rama gustavo/inventory y se delimitaron los cambios a nueve docu
 
 ### Observaciones
 El integrante autorizó el commit y el push en la rama actual.
+
+## INV-016. Diseño del árbol local
+
+- **Fecha:** 2026-12-16 15:57 -04:00
+- **Agente:** Codex
+- **Etapa:** plan
+
+### Prompt
+Diseñar un árbol local con cada requisito como raíz y nodos comunes para tareas similares.
+
+### Respuesta
+Se revisaron los tres archivos de tareas y se propusieron siete nodos y dos diagramas. El modo de planificación aplazó el registro.
+
+### Observaciones
+El integrante eligió Markdown con Mermaid y nodos compartidos sin fusionar tareas.
+
+## INV-017. Árbol local de Inventory
+
+- **Fecha:** 2026-12-16 16:00 -04:00
+- **Agente:** Codex
+- **Etapa:** plan
+
+### Prompt
+Generar el plan local de seguimiento acordado.
+
+### Respuesta
+Se creó .local/inventory/task-tree.md. Se comprobaron referencias a las fuentes, 14 tareas, 17 criterios, dependencias sin ciclos y exclusión de Git. No se renderizaron los diagramas.
+
+### Observaciones
+Seguimiento manual pendiente de revisión.
+
+## INV-018. Producto e invariantes de dominio
+
+- **Fecha:** 2026-12-16 16:03 -04:00
+- **Agente:** Codex
+- **Etapa:** GREEN
+
+### Prompt
+Comenzar la implementación de Inventory siguiendo las dependencias del árbol local.
+
+### Respuesta
+Se implementó T-INV-10 en el worktree separado. Se usó unittest porque pytest no estaba disponible. RED con cinco subcasos fallidos antes de validar el saldo. GREEN y regresión con tres pruebas aprobadas. Se actualizó RN-08/task.md y una copia local del árbol. Se conservaron las entradas INV-016 e INV-017 del directorio original.
+
+### Observaciones
+Primera fase pendiente de revisión humana. Sin cambios en módulos externos.
+
+## INV-019. Fase 2 de Inventory
+
+- **Fecha:** 2026-12-16 16:05 -04:00
+- **Agente:** Codex
+- **Etapa:** refactor
+
+### Prompt
+Continuar con la fase siguiente del árbol local de tareas.
+
+### Respuesta
+Se implementaron T-INV-01 y T-INV-11 con la regla de disponibilidad, puertos de catálogo y casos de uso de alta, listado y detalle. Unittest detectó seis fallos de comportamiento en RED. GREEN y regresión registraron 11 pruebas aprobadas. Se actualizaron las tareas y el árbol local.
+
+### Observaciones
+Se usaron dobles de identidad y persistencia. La integración real queda fuera de esta fase.
+
+## INV-020. Disponibilidad, demanda y persistencia del catálogo
+
+- **Fecha:** 2026-12-16 16:14 -04:00
+- **Agente:** Codex
+- **Etapa:** GREEN
+
+### Prompt
+Continuar con la fase 3 del árbol local. Integrar los metadatos de Inventory en Alembic según la coordinación confirmada.
+
+### Respuesta
+Se implementaron T-INV-02, T-INV-05 y T-INV-12. RED por servicio ausente, seis fallos de demanda y tabla products ausente. Tras fallar el DNS de Docker, se construyó la imagen con paquetes descargados en .local. Unittest aprobó 17 pruebas y pytest en PostgreSQL 17 desechable aprobó 101 pruebas y 19 subpruebas con 19 advertencias. Se verificaron migración, reversión y metadatos. Se actualizaron tareas y árbol local.
+
+### Observaciones
+El integrante confirmó la coordinación de alembic/env.py. No se modificó la referencia de Orders a productos.
+
+## INV-021. Lectura de stock, reservas y rutas de productos
+
+- **Fecha:** 2026-12-16 16:18 -04:00
+- **Agente:** Codex
+- **Etapa:** refactor
+
+### Prompt
+Continuar con la fase 4 y registrar las rutas con un verificador inyectable que deniegue el acceso cuando falte Identity.
+
+### Respuesta
+Se implementaron T-INV-03, T-INV-06 y T-INV-13. Se verificó la lectura en dos sesiones PostgreSQL de solo lectura y se corrigió el doble conteo de reservas parciales. La regresión en Docker aprobó 108 pruebas y 19 subpruebas con 19 advertencias. Se actualizaron las tareas y el árbol local.
+
+### Observaciones
+El integrante autorizó el registro en app/main.py. La autenticación real y la escritura transaccional siguen pendientes.

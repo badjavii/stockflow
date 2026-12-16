@@ -8,7 +8,7 @@ Tercer bloque. Requiere el catálogo y la consulta de disponibilidad. Las rutas 
 
 ## T-INV-05. Demanda consolidada
 
-- [ ] Completada
+- [x] Completada
 
 **Capa:** Dominio
 
@@ -26,11 +26,11 @@ Tercer bloque. Requiere el catálogo y la consulta de disponibilidad. Las rutas 
 
 **Criterio de verificación:** Comparar totales por UUID y comprobar que un rechazo conserva todos los saldos.
 
-**Evidencia TDD:** Pendiente. Registrar RED, GREEN, refactorización si aplica y regresión con comandos, resultados y referencias reales.
+**Evidencia TDD:** RED con seis fallos de consolidación y validación. GREEN con 17 pruebas de unittest en tests/unit/inventory. Regresión en Docker con PostgreSQL 17 y Python 3.12, `python -m pytest -q -p no:cacheprovider --tb=short --disable-warnings` con 101 pruebas y 19 subpruebas aprobadas, 19 advertencias.
 
 ## T-INV-06. Reservas y descuento conjunto
 
-- [ ] Completada
+- [x] Completada
 
 **Capa:** Aplicación
 
@@ -48,7 +48,7 @@ Tercer bloque. Requiere el catálogo y la consulta de disponibilidad. Las rutas 
 
 **Criterio de verificación:** Verificar con dobles que liberar no incrementa el saldo persistido y que ausencia e insuficiencia se distinguen.
 
-**Evidencia TDD:** Pendiente. Registrar RED, GREEN, refactorización si aplica y regresión con comandos, resultados y referencias reales.
+**Evidencia TDD:** RED por módulo ausente y doble conteo de reservas parciales. GREEN con cinco pruebas de reservas usando dobles. La persistencia transaccional queda pendiente. Regresión Docker con `python -m pytest -q -p no:cacheprovider --tb=short --disable-warnings`, 108 pruebas y 19 subpruebas aprobadas, 19 advertencias.
 
 ## T-INV-07. Bloqueo y persistencia de saldos
 
