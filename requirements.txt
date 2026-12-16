@@ -17,3 +17,5 @@ pwdlib[argon2]>=0.2,<1
 # Pruebas
 pytest>=8.3,<10
 httpx>=0.28,<1
+
+psycopg2-binary==2.9.10

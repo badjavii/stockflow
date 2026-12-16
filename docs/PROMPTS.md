@@ -9,4 +9,4 @@ Al finalizar cada interacción relevante, el agente añade el registro siguiendo
 | Orders | [orders.md](prompts/orders.md) | ORD |
 | Configuración común | [project.md](prompts/project.md) | PRJ |
 
-Registrar cada prompt con una redacción clara, técnica y concisa, conservando fielmente el propósito, las instrucciones y las restricciones de la solicitud; documentar en la respuesta los resultados, decisiones y verificaciones reales de forma directa, sin código fuente ni explicaciones innecesarias, junto con las observaciones humanas. Presentar fecha, agente y etapa en líneas independientes. No copiar código fuente ni secretos. Si el agente no puede escribir, entregar la entrada al integrante para guardado manual. El formato y las excepciones se encuentran en AGENTS.md.
+Conservar la solicitud real, literal o normalizada con indicación expresa, una síntesis técnica fiel de la respuesta y observaciones humanas. Presentar fecha, agente y etapa en líneas separadas. No copiar código fuente ni secretos. Si el agente no puede escribir, entregar la entrada al integrante para guardado manual. El formato y las excepciones se encuentran en AGENTS.md.

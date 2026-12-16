@@ -13,6 +13,8 @@ RUN python -m pip install --no-cache-dir -r requirements.txt \
 
 COPY --chown=stockflow:stockflow app/ ./app/
 COPY --chown=stockflow:stockflow tests/ ./tests/
+COPY --chown=stockflow:stockflow alembic.ini .
+COPY --chown=stockflow:stockflow alembic/ ./alembic/
 
 USER stockflow
 EXPOSE 8000
