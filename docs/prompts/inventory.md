@@ -423,3 +423,18 @@ Se revisaron los cuatro archivos pendientes y se comprobó que Git no reportó e
 
 ### Observaciones
 El integrante autorizó el push y la creación del PR, sin merge.
+
+## INV-029. Revisión de tareas de Inventory
+
+- **Fecha:** 2026-12-16 16:42 -04:00
+- **Agente:** Codex
+- **Etapa:** revisión
+
+### Prompt
+Revisar todos los RF y RN de Inventory, marcar las tareas completadas, hacer commit y presentar los cambios a develop mediante PR.
+
+### Respuesta
+Tras sincronizar la rama, se verificaron 13 de 14 tareas ya marcadas en los tres archivos task.md. Se actualizó el resumen de Inventory y el árbol local. T-INV-14 requiere Identity integrado. Faltaba FastAPI en el intérprete local. En Docker, pytest de tests/unit/inventory aprobó 24 pruebas y 19 subpruebas con 5 advertencias. Se identificó el PR #8 abierto hacia develop.
+
+### Observaciones
+Publicación autorizada en el PR existente. Revisión humana pendiente.
