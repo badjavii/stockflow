@@ -6,12 +6,13 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.main import app
+from app.orders.adapters.inbound.http.items import confirmation_use_case, customer_id, item_use_case
 from app.orders.domain.exceptions import (
     EmptyOrderError,
     AlreadyConfirmedOrderError,
     InsufficientStockError,
     OrderNotFoundError,
+    ProductNotFoundError,
     UnauthorizedOrderAccessError,
     InvalidQuantityError,
 )
@@ -148,11 +149,15 @@ def get_current_user_id() -> UUID:
 router = APIRouter(prefix="/orders", tags=["orders"])
 
 
-@router.post("/{order_id}/confirm", response_model=OrderResponse, status_code=200)
+## @brief Escrituras autenticadas con una transacción por solicitud.
+items_router = APIRouter(prefix="/orders", tags=["orders"])
+
+
+@items_router.post("/{order_id}/confirm", response_model=OrderResponse, status_code=200)
 def confirm_order(
     order_id: UUID,
-    user_id: UUID = Depends(get_current_user_id),
-    use_case: ConfirmOrderUseCase = Depends(get_confirm_order_use_case),
+    user_id: UUID = Depends(customer_id),
+    use_case: ConfirmOrderUseCase = Depends(confirmation_use_case, scope="function"),
 ):
     """
     Confirma un pedido (solo si pertenece al usuario autenticado).
@@ -166,7 +171,7 @@ def confirm_order(
     - 403 Forbidden: Usuario no autorizado (UnauthorizedOrderAccessError).
     - 404 Not Found: Pedido no existe (OrderNotFoundError).
     - 409 Conflict: Ya confirmado (AlreadyConfirmedOrderError).
-    - 422 Unprocessable Entity: Stock insuficiente (InsufficientStockError).
+    - 422 Unprocessable Entity: Producto ausente o stock insuficiente (InsufficientStockError).
     """
     try:
         result = use_case.execute(order_id=order_id, user_id=user_id)
@@ -198,6 +203,8 @@ def confirm_order(
             status_code=status.HTTP_409_CONFLICT,
             detail="Order is already confirmed"
         )
+    except ProductNotFoundError as error:
+        raise HTTPException(422, "Product unavailable") from error
     except InsufficientStockError as e:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -250,12 +257,12 @@ def create_order(
     )
 
 
-@router.post("/{order_id}/items", response_model=OrderResponse, status_code=200)
+@items_router.post("/{order_id}/items", response_model=OrderResponse, status_code=200)
 def add_item_to_order(
     order_id: UUID,
     item_data: AddItemRequest,
-    user_id: UUID = Depends(get_current_user_id),
-    use_case: AddItemToOrderUseCase = Depends(get_add_item_use_case),
+    user_id: UUID = Depends(customer_id),
+    use_case: AddItemToOrderUseCase = Depends(item_use_case, scope="function"),
 ):
     """
     Agrega un ítem a un pedido (solo si pertenece al usuario y está en DRAFT).
@@ -414,7 +421,3 @@ def list_orders(
         )
         for order in result.orders
     ]
-
-
-# Registrar router en la app
-app.include_router(router)

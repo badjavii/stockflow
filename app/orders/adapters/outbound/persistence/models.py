@@ -7,6 +7,8 @@ from sqlalchemy import ForeignKey, String, DateTime, Numeric, Integer
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 
+from app.identity.adapters.outbound.persistence.models import UserModel
+
 
 class Base(DeclarativeBase):
     pass
@@ -23,7 +25,7 @@ class OrderModel(Base):
     )
     customer_id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("users.id"),
+        ForeignKey(UserModel.id),
         nullable=False,
     )
     status: Mapped[str] = mapped_column(

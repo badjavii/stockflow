@@ -16,11 +16,21 @@ from app.orders.domain.exceptions import (
     InvalidQuantityError,
 )
 
-from app.main import app
+from fastapi import FastAPI
+from app.orders.adapters.inbound.http import router as orders_http
 from app.orders.adapters.inbound.http.router import (
     set_order_repo_for_testing,
     set_inventory_port_for_testing,
 )
+
+
+# Las rutas con dobles pertenecen únicamente a esta aplicación de prueba.
+app = FastAPI()
+app.include_router(orders_http.router)
+app.include_router(orders_http.items_router)
+app.dependency_overrides[orders_http.customer_id] = lambda: orders_http.get_current_user_id()
+app.dependency_overrides[orders_http.confirmation_use_case] = orders_http.get_confirm_order_use_case
+app.dependency_overrides[orders_http.item_use_case] = orders_http.get_add_item_use_case
 
 
 class MockOrderRepo:
