@@ -31,7 +31,7 @@ app/identity/
     │   └── schemas.py         # Esquemas Pydantic estrictos (extra="forbid")
     └── outbound/
         ├── argon2_hasher.py   # Adaptador pwdlib[argon2] para PasswordHasher
-        ├── jwt_token_service.py # Adaptador PyJWT (HS256, >= 32 bytes de entropía)
+        ├── jwt_token_service.py # Adaptador PyJWT (HS256, longitud mínima de 32 bytes)
         └── persistence/
             ├── models.py      # [EXISTENTE en develop] UserModel -> tabla users (adaptar a Base común)
             ├── mapper.py      # Mapeo explícito User (password_hash) <-> UserModel (hashed_password)
@@ -121,7 +121,7 @@ Definidos con `typing.Protocol` (ISP, DIP), sin clases base genéricas ni operac
   - `InvalidCredentialsError`, `InvalidTokenError`, `UserNotFoundError`, `InactiveUserError`, `RoleMismatchError` → `401 Unauthorized` con cabecera `WWW-Authenticate: Bearer`.
   - `InsufficientPermissionsError` → `403 Forbidden`.
   - `EmailAlreadyExistsError` → `409 Conflict`.
-  - `InvalidEmailError`, `InvalidPasswordError` / validación Pydantic → `422 Unprocessable Entity` (asegurando que ningún manejador o mensaje incluya contraseñas, hashes, tokens ni secretos).
+  - `InvalidEmailError`, `InvalidPasswordError` / validación Pydantic → `422 Unprocessable Entity` (asegurando que ningún manejador o mensaje incluya contraseñas, hashes, secretos ni exposición involuntaria de tokens).
 
 ## 3. Patrones y decisiones de diseño
 
@@ -129,11 +129,11 @@ Definidos con `typing.Protocol` (ISP, DIP), sin clases base genéricas ni operac
 - **Segregación de interfaces (ISP) e inversión de dependencias (DIP):** protocolos pequeños y específicos sin repositorios ni clases base genéricas (KISS/YAGNI).
 - **Seguridad criptográfica (`pwdlib[argon2]` y `PyJWT`):**
   - Hashing con `PasswordHash.recommended()` (Argon2).
-  - JWT `HS256` validando al inicializar `PyJWTTokenService` que `JWT_SECRET_KEY` posea al menos `32` bytes de entropía (`len(secret.encode("utf-8")) >= 32` o rechazo explícito en configuración).
+  - JWT `HS256` validando al inicializar `PyJWTTokenService` que `JWT_SECRET_KEY` tenga una longitud mínima de 32 bytes (`len(secret.encode("utf-8")) >= 32`). Las claves deben generarse mediante una fuente aleatoria criptográficamente segura; la comprobación de 32 bytes verifica únicamente la longitud mínima y no constituye una medición de entropía.
   - Claims obligatorios en generación y decodificación: `sub` (`str(user_id)`), `role` (`ADMIN` | `CUSTOMER`), `iat` y `exp` (duración configurable vía `JWT_EXPIRE_MINUTES`, `60` minutos por defecto).
 - **Infraestructura SQLAlchemy compartida y control transaccional:**
   - `app/infrastructure/database.py` centralizará una única `Base` declarativa común, el `Engine` y la factoría de sesiones (`Session` por unidad de ejecución HTTP o CLI).
-  - Los repositorios **no ejecutan `commit()` independientes**; el `commit()` / `rollback()` reside en el límite de la operación (dependencia de sesión en FastAPI o gestor transaccional del comando CLI).
+  - Los repositorios **no ejecutan `commit()` independientes**; el límite transaccional de cada operación de escritura confirma la transacción (`commit()`) **antes de devolver una respuesta exitosa** y ejecuta `rollback()` ante error no recuperado.
   - **Recuperación diferenciada de `IntegrityError`:** `SqlAlchemyUserRepository.add` ejecutará `session.begin_nested()` (savepoint) alrededor de `add` + `flush()`. Si ocurre `IntegrityError`, el savepoint revierte limpiamente sin corromper la sesión externa y se inspecciona el error subyacente (`pgcode` / `constraint_name`) para distinguir con precisión:
     1. Violación de unicidad de correo (`uq_users_email` / `users_email_key`) → `EmailAlreadyExistsError`.
     2. Violación del índice único parcial de administrador (`uq_users_single_admin`) → `AdminBootstrapConflictError`.
@@ -142,9 +142,9 @@ Definidos con `typing.Protocol` (ISP, DIP), sin clases base genéricas ni operac
 - **Secuencia de implementación recomendada (TDD):**
   1. Dominio (`models.py`, `exceptions.py`) y pruebas unitarias.
   2. Puertos y casos de uso (`register_customer`, `authenticate_user`, `resolve_identity`, `bootstrap_admin`, reglas de autorización) con dobles en memoria.
-  3. Adaptadores criptográficos (`Argon2PasswordHasher`, `PyJWTTokenService`) y pruebas de entropía mínima (32 bytes), claims obligatorios (`sub`, `role`, `iat`, `exp`) y protección de secretos.
+  3. Adaptadores criptográficos (`Argon2PasswordHasher`, `PyJWTTokenService`) y pruebas de longitud mínima de clave (32 bytes), claims obligatorios (`sub`, `role`, `iat`, `exp`) y protección de datos sensibles.
   4. Coordinación de infraestructura compartida (`config.py`, `database.py`, `alembic/env.py` con `DATABASE_URL` y `Base` común) y adaptación de `app/identity/adapters/outbound/persistence/models.py` + `mapper.py` + `user_repository.py`.
-  5. Nueva migración Alembic sobre el head `508bfd71d702` añadiendo `ck_users_role` e índice único parcial `uq_users_single_admin`.
+  5. Verificación del head vigente de Alembic (`508bfd71d702`) y nueva migración secuencial añadiendo `ck_users_role` e índice único parcial `uq_users_single_admin` sin reescribir migraciones existentes.
   6. Adaptadores HTTP (`schemas.py`, `router.py`, `dependencies.py`, `error_handlers.py`), `bootstrap_cli.py`, registro en `app/main.py`, actualización de arranque en `docker-compose.yml` y pruebas de integración/concurrencia/reinicio.
 
 ## 4. Estrategia de persistencia
@@ -173,7 +173,7 @@ Sin alterar `000000000000` ni `508bfd71d702`, se añadirá una migración secuen
 
 ### Bootstrap `ADMIN` y sesiones
 
-- **Sesiones y transacciones:** una `Session` SQLAlchemy por petición HTTP o ejecución del CLI desde `app/infrastructure/database.py`, con `commit()` al finalizar con éxito y `rollback()` ante error no recuperado.
+- **Sesiones y transacciones:** una `Session` SQLAlchemy por petición HTTP o ejecución del CLI desde `app/infrastructure/database.py`; toda operación de escritura confirma la transacción (`commit()`) antes de devolver una respuesta exitosa y ejecuta `rollback()` ante error no recuperado.
 - **Ejecución explícita en Docker Compose:** `python -m app.identity.adapters.inbound.bootstrap_cli` ejecutado tras `alembic upgrade head` y antes del arranque de `uvicorn app.main:app`. Ante configuración incompleta, contraseña fuera de política o conflicto con `CUSTOMER`/`ADMIN` previo, termina con código distinto de `0` sin exponer credenciales en consola.
 
 ## 5. Estrategia de pruebas
@@ -184,9 +184,9 @@ Se seguirá TDD estricto (RED → GREEN → Refactor) con ejecución unitaria in
 
 1. **Unitarias de dominio:** invariantes de `User`, `Role`, normalización de `email`, validación de contraseñas `15–128` caracteres, rechazo de contraseñas solo espacios y preservación exacta del contenido de la contraseña.
 2. **Unitarias de casos de uso y contratos con dobles en memoria:** `RegisterCustomer`, `AuthenticateUser`, `BootstrapAdmin`, `ResolveAuthenticatedUser` y guardas de rol usando `FakeUserRepository`, `FakePasswordHasher` y `FakeTokenService`, incluyendo usuarios con `is_active=False`, discrepancia de rol, conflictos simulados de unicidad y protección de secretos.
-3. **Unitarias de adaptadores criptográficos:** `Argon2PasswordHasher` y `PyJWTTokenService` verificando rechazo de clave `< 32` bytes de entropía, presencia obligatoria de claims `sub`, `role`, `iat`, `exp`, expiración, firma alterada y ausencia de datos sensibles en excepciones.
+3. **Unitarias de adaptadores criptográficos:** `Argon2PasswordHasher` y `PyJWTTokenService` verificando rechazo de clave con longitud `< 32` bytes, presencia obligatoria de claims `sub`, `role`, `iat`, `exp`, expiración, firma alterada y ausencia de datos sensibles en excepciones.
 4. **Integración de persistencia PostgreSQL y recuperación transaccional:** `SqlAlchemyUserRepository` y `UserMapper` contra PostgreSQL aislado verificando mapeo `password_hash` ↔ `hashed_password`, atributos existentes (`full_name`, `is_active`, `updated_at`), restricción `ck_users_role`, índice único parcial `uq_users_single_admin`, recuperación mediante savepoint (`begin_nested()`) y rollback ante `IntegrityError` diferenciando conflicto de correo vs unicidad administrativa vs otros errores de BD, y **pruebas de concurrencia** (registros paralelos del mismo correo).
-5. **Integración HTTP:** endpoints `POST /auth/register`, `POST /auth/token` y dependencias `get_current_user`, `require_admin`, `require_customer` con `TestClient` / `httpx` sobre PostgreSQL aislado, verificando formato `{"detail": ...}`, cabecera `WWW-Authenticate: Bearer`, rechazo de cuentas inactivas (`is_active=False`), rechazo de `ADMIN` en endpoints exclusivos de cliente, códigos `201`/`200`/`401`/`403`/`409`/`422` y ausencia de contraseñas, hashes o tokens sensibles en respuestas de error y logs.
+5. **Integración HTTP:** endpoints `POST /auth/register`, `POST /auth/token` y dependencias `get_current_user`, `require_admin`, `require_customer` con `TestClient` / `httpx` sobre PostgreSQL aislado, verificando formato `{"detail": ...}`, cabecera `WWW-Authenticate: Bearer`, rechazo de cuentas inactivas (`is_active=False`), rechazo de `ADMIN` en endpoints exclusivos de cliente, códigos `201`/`200`/`401`/`403`/`409`/`422`, devolución legítima del token únicamente en `POST /auth/token` y ausencia de exposición involuntaria de contraseñas, hashes, secretos o tokens en errores, logs y otras respuestas.
 6. **Integración de bootstrap `ADMIN` y persistencia tras reinicio:** ejecuciones repetidas, preservación de contraseña al cambiar `ADMIN_PASSWORD`, conflicto con `CUSTOMER`, conflicto por cambio de `ADMIN_EMAIL` existiendo otro `ADMIN`, **intentos concurrentes de bootstrap con distintos correos administrativos**, configuración faltante y persistencia tras reinicio en Docker Compose.
 
 ### Trazabilidad entre criterios de aceptación y pruebas

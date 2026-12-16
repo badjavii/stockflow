@@ -1,0 +1,241 @@
+# Tareas: Identity & Access
+
+Estado: aprobada para ejecución secuencial. Basado en [spec.md](spec.md) y [plan.md](plan.md). Responsable: Javier Otero (badjavii).
+
+## Orden de ejecución y metodología
+
+1. Ejecutar estrictamente en secuencia: **`T-ID-01` → `T-ID-02` → `T-ID-03` → `T-ID-04` → `T-ID-05`**.
+2. Cada tarea sigue ciclos TDD verificables:
+   - **RED:** escribir las pruebas del comportamiento y ejecutarlas comprobando el fallo esperado.
+   - **GREEN:** implementar lo mínimo necesario aplicando la convención de documentación Python estilo Doxygen ([convenciones](../../docs/conventions.md)).
+   - **REFACTOR:** mejorar claridad, cohesión o duplicación si corresponde sin alterar comportamiento.
+   - **REGRESIÓN:** reejecutar las pruebas de la tarea y las previas del módulo antes de darla por verificada.
+3. Las pruebas unitarias deben ejecutarse sin PostgreSQL ni Docker; las pruebas de integración deben usar una base PostgreSQL aislada.
+4. No modificar todavía casos de uso, routers ni adaptadores simulados de Orders ni de Inventory.
+
+---
+
+## T-ID-01. Dominio y contratos
+
+- [ ] Completada
+
+**Estado de ejecución:** Pendiente.
+
+**Objetivo:** Establecer el núcleo puro de dominio de Identity & Access (`User`, `Role`, `AuthenticatedUser`, invariantes y excepciones) y los puertos pequeños de aplicación (`UserRepository`, `PasswordHasher`, `TokenService`), junto con los dobles en memoria y pruebas unitarias sin dependencias externas.
+
+**Alcance y componentes involucrados:**
+- `app/identity/domain/models.py`: enumeración `Role` (`ADMIN`, `CUSTOMER`), entidad `User` (`id`, `email`, `password_hash`, `role`, `created_at`, `is_active`, `full_name`, `updated_at`), objeto `AuthenticatedUser(user_id, role)` e invariantes de correo (`strip().lower()`, formato válido) y contraseña (`15` a `128` caracteres, sin modificar contenido ni aceptar solo espacios).
+- `app/identity/domain/exceptions.py`: jerarquía acotada bajo `IdentityError` (`InvalidEmailError`, `InvalidPasswordError`, `EmailAlreadyExistsError`, `InvalidCredentialsError`, `InvalidTokenError`, `UserNotFoundError`, `InactiveUserError`, `RoleMismatchError`, `InsufficientPermissionsError`, `AdminBootstrapConfigError`, `AdminBootstrapConflictError`, `IdentityPersistenceError`).
+- `app/identity/application/ports/user_repository.py`: protocolo `UserRepository` (`get_by_id`, `get_by_email`, `exists_by_role`, `add`).
+- `app/identity/application/ports/password_hasher.py`: protocolo `PasswordHasher` (`hash`, `verify`).
+- `app/identity/application/ports/token_service.py`: protocolo `TokenService` (`create_access_token`, `decode_access_token`) y `TokenPayload`.
+- `tests/unit/identity/fakes.py` y `tests/unit/identity/test_domain.py`: dobles en memoria reutilizables y pruebas unitarias del dominio y contratos.
+
+**Requisitos, reglas de negocio y criterios de aceptación asociados:**
+- Requisitos: `RF-01`, `RF-02`, `RF-03`, `RF-04`, `RNF-06`, `RNF-07`, `RT-02`, `RT-03`, `RT-04`, `RT-06`.
+- Reglas: `RN-ID-01`, `RN-ID-02`, `RN-ID-04`.
+- Criterios: `CA-ID-01`, `CA-ID-03`, `CA-ID-12`, `CA-ID-16`, `CA-ID-18`.
+
+**Dependencias respecto a otras tareas:** Ninguna (tarea base del módulo).
+
+**Comportamientos que deberán probarse:**
+- Creación válida de `User` con normalización `strip().lower()` en correo y preservación de `Role` exclusivo (`ADMIN` | `CUSTOMER`).
+- Validación de contraseñas entre `15` y `128` caracteres preservando espacios internos o extremos si hay caracteres no blancos; rechazo de longitudes `< 15`, `> 128` o compuestas únicamente por espacios (`InvalidPasswordError`).
+- Rechazo de correos con formato inválido o vacíos (`InvalidEmailError`).
+- Inmutabilidad de `AuthenticatedUser(user_id, role)`.
+- Ausencia de imports de FastAPI, SQLAlchemy, PyJWT o `pwdlib` en `app/identity/domain/` y `app/identity/application/ports/`.
+- Coherencia de los dobles en memoria frente a los protocolos definidos.
+
+**Resultado esperado:** Dominio y puertos puros implementados y documentados con estilo Doxygen, verificados mediante pruebas unitarias en memoria sin PostgreSQL.
+
+**Criterios de verificación:**
+- Ciclo TDD (RED → GREEN → REFACTOR → REGRESIÓN) ejecutado y registrado con `python -m pytest tests/unit/identity/test_domain.py -v`.
+- Inspección de imports confirmando aislamiento del núcleo (`RNF-06`).
+
+**Evidencia TDD:** Pendiente hasta ejecutar.
+
+---
+
+## T-ID-02. Infraestructura y persistencia
+
+- [ ] Completada
+
+**Estado de ejecución:** Pendiente.
+
+**Objetivo:** Consolidar la infraestructura compartida de configuración, sesiones SQLAlchemy y Alembic, adaptar el `UserModel` existente de la tabla `users`, implementar el mapper y repositorio PostgreSQL con recuperación transaccional por savepoints ante `IntegrityError`, y crear la nueva migración de restricciones e índice único parcial de `ADMIN` sin reescribir migraciones previas.
+
+**Alcance y componentes involucrados:**
+- `app/infrastructure/config.py`: configuración centralizada con `pydantic-settings` (`DATABASE_URL`, `JWT_SECRET_KEY`, `JWT_ALGORITHM`, `JWT_EXPIRE_MINUTES`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`), validando que `JWT_SECRET_KEY` tenga al menos `32` bytes de longitud (sin presentarlo como medición de entropía).
+- `app/infrastructure/database.py`: `Engine`, `Base` declarativa común y factoría de sesiones SQLAlchemy por unidad de ejecución, con confirmación transaccional (`commit()`) explícita en el límite operativo antes de devolver éxito en escritura y `rollback()` ante fallo.
+- `app/identity/adapters/outbound/persistence/models.py`: adaptación de `UserModel` existente (`users`: `id`, `email`, `full_name`, `hashed_password`, `role`, `is_active`, `created_at`, `updated_at`) sobre la `Base` común y marcas temporales UTC conscientes de zona horaria.
+- `app/identity/adapters/outbound/persistence/mapper.py`: conversión explícita `User` (`password_hash`) ↔ `UserModel` (`hashed_password`) conservando `full_name`, `is_active` y `updated_at`.
+- `app/identity/adapters/outbound/persistence/user_repository.py`: `SqlAlchemyUserRepository` implementando `UserRepository` sin `commit()` independientes, usando `session.begin_nested()` (savepoints) en `add()` para diferenciar conflicto de correo (`EmailAlreadyExistsError`), conflicto de índice único parcial de `ADMIN` (`AdminBootstrapConflictError`) y otros errores de persistencia (`IdentityPersistenceError`).
+- `alembic/env.py` y `alembic.ini`: configurar Alembic mediante `DATABASE_URL` del entorno y `Base.metadata` común manteniendo un único entorno de migraciones.
+- `alembic/versions/<rev>_add_users_constraints.py`: previa comprobación del head vigente (`508bfd71d702`, sin reescribir `000000000000` ni `508bfd71d702`), añadir `ck_users_role` (`CHECK (role IN ('ADMIN', 'CUSTOMER'))`) e índice único parcial `uq_users_single_admin` (`WHERE role = 'ADMIN'`).
+- `tests/integration/identity/conftest.py` y `tests/integration/identity/test_user_repository.py`: pruebas de integración y concurrencia contra PostgreSQL aislado (sin modificar casos de uso ni mocks de Orders).
+
+**Requisitos, reglas de negocio y criterios de aceptación asociados:**
+- Requisitos: `RF-01`, `RF-02`, `RF-ID-01`, `RF-ID-02`, `RNF-05`, `RNF-08`, `RNF-ID-01`, `RT-02`, `RT-04`, `RT-06`.
+- Reglas: `RN-ID-02`, `RN-ID-03`, `RN-ID-04`.
+- Criterios: `CA-ID-02`, `CA-ID-05`, `CA-ID-06`, `CA-ID-07`, `CA-ID-17`, `CA-ID-20`.
+
+**Dependencias respecto a otras tareas:** `T-ID-01`.
+
+**Comportamientos que deberán probarse:**
+- Comprobación del head vigente de Alembic (`alembic heads` / `alembic current`) y aplicación limpia de migraciones (`upgrade` / `downgrade`) sobre PostgreSQL aislado.
+- Persistencia y recuperación de `User` por `id` y `email`, preservando `password_hash` ↔ `hashed_password`, `full_name`, `is_active`, `created_at` y `updated_at` UTC.
+- Rechazo en BD de roles distintos a `ADMIN`/`CUSTOMER` (`ck_users_role`) y de un segundo `ADMIN` (`uq_users_single_admin`).
+- Recuperación mediante savepoint ante `IntegrityError` diferenciando correo duplicado, unicidad de `ADMIN` y otros fallos de integridad (p. ej. `NOT NULL` / `CHECK`) sin corromper la sesión externa ni realizar `commit()` dentro del repositorio.
+- Concurrencia en PostgreSQL al insertar simultáneamente correos duplicados o múltiples `ADMIN`.
+
+**Resultado esperado:** Persistencia PostgreSQL, migración incremental verificada desde el head `508bfd71d702` e infraestructura compartida lista para casos de uso y adaptadores, sin alterar Orders ni Inventory.
+
+**Criterios de verificación:**
+- Verificación de `alembic heads` e historial lineal (`000000000000` → `508bfd71d702` → nueva revisión).
+- Ciclo TDD ejecutado y verificado con `python -m pytest tests/integration/identity/test_user_repository.py -v` sobre PostgreSQL aislado y regresión de `tests/unit/identity/`.
+
+**Evidencia TDD:** Pendiente hasta ejecutar.
+
+---
+
+## T-ID-03. Registro e inicialización
+
+- [ ] Completada
+
+**Estado de ejecución:** Pendiente.
+
+**Objetivo:** Implementar el adaptador de hashing Argon2, los casos de uso `RegisterCustomer` y `BootstrapAdmin` y el procedimiento explícito de inicialización administrativa posterior a migraciones, asegurando registro exclusivo `CUSTOMER`, unicidad de correo e idempotencia y seguridad ante concurrencia en el bootstrap.
+
+**Alcance y componentes involucrados:**
+- `app/identity/adapters/outbound/argon2_hasher.py`: `Argon2PasswordHasher` usando `pwdlib[argon2]` (`PasswordHash.recommended()`).
+- `app/identity/application/register_customer.py`: caso de uso `RegisterCustomer` (normaliza email, valida política `15–128`, hashea contraseña sin alterar contenido, asigna `UUID`, `Role.CUSTOMER`, `is_active=True`, timestamps UTC y persiste vía `UserRepository`).
+- `app/identity/application/bootstrap_admin.py`: caso de uso `BootstrapAdmin` (valida `ADMIN_EMAIL` y `ADMIN_PASSWORD` con política `15–128`, crea `ADMIN` si no existe, es idempotente si ya existe ese `ADMIN` sin restablecer contraseña, falla si `ADMIN_EMAIL` pertenece a un `CUSTOMER` o si ya existe otro `ADMIN` con correo distinto, y recupera colisiones concurrentes mediante reconsulta controlada).
+- `app/identity/adapters/inbound/bootstrap_cli.py`: comando CLI explícito ejecutado tras las migraciones y previo al arranque normal de la API, confirmando la transacción antes de salir con éxito (`0`) o haciendo `rollback()` y saliendo con código distinto de `0` sin exponer secretos.
+- `tests/unit/identity/test_argon2_hasher.py`, `tests/unit/identity/test_register_customer.py`, `tests/unit/identity/test_bootstrap_admin.py` y `tests/integration/identity/test_bootstrap_admin_integration.py`.
+
+**Requisitos, reglas de negocio y criterios de aceptación asociados:**
+- Requisitos: `RF-01`, `RF-02`, `RF-ID-01`, `RF-ID-02`, `RNF-01`, `RNF-07`, `RNF-09`, `RNF-ID-01`, `RT-02`, `RT-03`, `RT-06`.
+- Reglas: `RN-ID-01`, `RN-ID-02`, `RN-ID-03`, `RN-ID-04`.
+- Criterios: `CA-ID-01`, `CA-ID-02`, `CA-ID-03`, `CA-ID-05`, `CA-ID-06`, `CA-ID-07`, `CA-ID-08`, `CA-ID-17`, `CA-ID-18`, `CA-ID-20`.
+
+**Dependencias respecto a otras tareas:** `T-ID-01` (pruebas unitarias) y `T-ID-02` (pruebas de integración y bootstrap CLI).
+
+**Comportamientos que deberán probarse:**
+- Hashing y verificación con `Argon2PasswordHasher` (el hash almacenado difiere de la contraseña en texto plano y valida exactamente el contenido original).
+- `RegisterCustomer` asigna `Role.CUSTOMER` fijo, normaliza correo y rechaza correos duplicados (`EmailAlreadyExistsError`) y contraseñas inválidas (`InvalidPasswordError`).
+- `BootstrapAdmin` crea `ADMIN` inicial; en ejecuciones repetidas mantiene `UUID` y contraseña previa aunque cambie `ADMIN_PASSWORD`.
+- `BootstrapAdmin` falla con `AdminBootstrapConflictError` si `ADMIN_EMAIL` pertenece a un `CUSTOMER` o si ya existe otro `ADMIN` con distinto correo, y con `AdminBootstrapConfigError` si faltan variables o `ADMIN_PASSWORD` incumple `15–128` caracteres.
+- Bootstrap concurrente (incluyendo intentos simultáneos con correos administrativos distintos) garantiza como máximo un `ADMIN` en PostgreSQL sin exposición de `ADMIN_PASSWORD` en errores ni logs.
+
+**Resultado esperado:** Registro de clientes y bootstrap administrativo idempotente implementados con estilo Doxygen, verificados en memoria y en PostgreSQL aislado.
+
+**Criterios de verificación:**
+- Ciclo TDD ejecutado para unitarias (`tests/unit/identity/`) sin PostgreSQL e integración (`tests/integration/identity/test_bootstrap_admin_integration.py`) con PostgreSQL aislado, más regresión de tareas previas.
+
+**Evidencia TDD:** Pendiente hasta ejecutar.
+
+---
+
+## T-ID-04. Autenticación y autorización
+
+- [ ] Completada
+
+**Estado de ejecución:** Pendiente.
+
+**Objetivo:** Implementar el adaptador JWT (`PyJWTTokenService`), los casos de uso `AuthenticateUser` y `ResolveAuthenticatedUser` y las reglas de autorización por perfil (`ADMIN` vs `CUSTOMER`), validando existencia, estado activo (`is_active=True`) y perfil vigente del usuario.
+
+**Alcance y componentes involucrados:**
+- `app/identity/adapters/outbound/jwt_token_service.py`: `PyJWTTokenService` con `PyJWT` (`HS256`), longitud mínima de clave de `32` bytes (verificación de longitud, sin presentarla como medición de entropía), TTL configurable (`60` min por defecto) y claims obligatorios `sub`, `role`, `iat` y `exp`.
+- `app/identity/application/authenticate_user.py`: caso de uso `AuthenticateUser` (normaliza correo, valida credenciales contra Argon2, rechaza cuentas con `is_active=False`, lanza `InvalidCredentialsError` uniforme ante correo inexistente, contraseña incorrecta o cuenta inactiva, y emite JWT).
+- `app/identity/application/resolve_identity.py`: caso de uso `ResolveAuthenticatedUser` (decodifica y valida firma/expiración/claims obligatorios, consulta `UserRepository.get_by_id`, rechaza usuario inexistente, inactivo o con rol discordante, y retorna `AuthenticatedUser(user_id, role)`).
+- `app/identity/application/authorization.py`: reglas acotadas para exigir rol específico (`ADMIN` o `CUSTOMER`), separando permisos administrativos de los exclusivos de cliente.
+- `tests/unit/identity/test_jwt_token_service.py`, `tests/unit/identity/test_authenticate_user.py`, `tests/unit/identity/test_resolve_identity.py` y `tests/unit/identity/test_authorization.py`.
+
+**Requisitos, reglas de negocio y criterios de aceptación asociados:**
+- Requisitos: `RF-03`, `RF-04`, `RF-ID-03`, `RF-ID-04`, `RF-ID-05`, `RNF-02`, `RNF-06`, `RNF-07`, `RNF-09`, `RN-07`, `RN-08`, `RT-03`, `RT-06`.
+- Reglas: `RN-ID-04`, `RN-ID-05`, `RN-ID-06`, `RN-ID-07`.
+- Criterios: `CA-ID-09`, `CA-ID-10`, `CA-ID-12`, `CA-ID-13`, `CA-ID-14`, `CA-ID-15`, `CA-ID-16`, `CA-ID-18`, `CA-ID-19`.
+
+**Dependencias respecto a otras tareas:** `T-ID-01` (núcleo/puertos) y `T-ID-03` (adaptador Argon2 para integración).
+
+**Comportamientos que deberán probarse:**
+- Rechazo en `PyJWTTokenService` de claves menores de `32` bytes; emisión y decodificación `HS256` verificando presencia obligatoria de `sub`, `role`, `iat` y `exp`.
+- Rechazo de tokens manipulados, con algoritmo distinto, sin alguno de los claims obligatorios (`sub`, `role`, `iat`, `exp`) o con `exp` expirado (`InvalidTokenError`).
+- `AuthenticateUser` devuelve token para usuarios activos válidos y rechaza uniformemente correo inexistente, contraseña incorrecta y `is_active=False` (`InvalidCredentialsError`).
+- `ResolveAuthenticatedUser` rechaza tokens válidos cuando el `UUID` no existe (`UserNotFoundError`), `is_active=False` (`InactiveUserError`) o el rol en BD difiere del claim `role` (`RoleMismatchError`).
+- Autorización diferencia `ADMIN` de `CUSTOMER`: `CUSTOMER` no supera la guarda administrativa y `ADMIN` no supera la guarda exclusiva de cliente (`InsufficientPermissionsError`).
+
+**Resultado esperado:** Autenticación JWT, validación de vigencia en persistencia y autorización por perfil implementadas con estilo Doxygen y cubiertas por pruebas unitarias sin PostgreSQL.
+
+**Criterios de verificación:**
+- Ciclo TDD ejecutado con `python -m pytest tests/unit/identity/ -v` sin requerir PostgreSQL y regresión completa de `T-ID-01` a `T-ID-03`.
+
+**Evidencia TDD:** Pendiente hasta ejecutar.
+
+---
+
+## T-ID-05. Integración y verificación
+
+- [ ] Completada
+
+**Estado de ejecución:** Pendiente.
+
+**Objetivo:** Exponer la API HTTP de Identity (`POST /auth/register`, `POST /auth/token`), proveer las dependencias consumibles por otros módulos (`get_current_user`, `require_admin`, `require_customer`), registrar centralizadamente el router en `app/main.py`, configurar la secuencia de arranque en Docker Compose y verificar todo el módulo end-to-end mediante pruebas HTTP, de seguridad, de reinicio y regresión.
+
+**Alcance y componentes involucrados:**
+- `app/identity/adapters/inbound/schemas.py`: esquemas Pydantic estrictos (`ConfigDict(extra="forbid")`) para registro y token OAuth2; respuesta de registro sin contraseña ni hash; respuesta de token retornando legítimamente `access_token` y `token_type`.
+- `app/identity/adapters/inbound/dependencies.py`: `OAuth2PasswordBearer(tokenUrl="/auth/token")`, `get_current_user`, `require_admin` y `require_customer` exportables para Inventory y Orders.
+- `app/identity/adapters/inbound/error_handlers.py`: mapeo de excepciones al formato estándar `{"detail": ...}` (`401` con `WWW-Authenticate: Bearer`, `403`, `409`, `422`), impidiendo exposición involuntaria de contraseñas, hashes, secretos o tokens en errores y logs.
+- `app/identity/adapters/inbound/router.py`: `POST /auth/register` (`201`) y `POST /auth/token` (`200`), confirmando la transacción (`commit()`) antes de devolver la respuesta exitosa de `POST /auth/register`.
+- `app/main.py`: registro centralizado del router de Identity (manteniendo intacto `/health` y sin modificar todavía `app/orders/`).
+- `docker-compose.yml` / script de arranque del servicio `api`: secuencia `alembic upgrade head` → `python -m app.identity.adapters.inbound.bootstrap_cli` → `uvicorn app.main:app`.
+- `tests/integration/identity/test_auth_http.py` y `tests/integration/identity/test_compose_persistence.py` (o verificación documentada de reinicio): pruebas HTTP completas contra PostgreSQL aislado, seguridad de datos sensibles, persistencia tras reinicio y regresión general.
+
+**Requisitos, reglas de negocio y criterios de aceptación asociados:**
+- Requisitos: `RF-01`..`RF-04`, `RF-ID-01`..`RF-ID-05`, `RNF-01`, `RNF-02`, `RNF-05`..`RNF-10`, `RNF-ID-01`, `RT-01`..`RT-07`.
+- Reglas: `RN-07`, `RN-08`, `RN-ID-01`..`RN-ID-07`.
+- Criterios: cobertura integral de `CA-ID-01` a `CA-ID-20` (especialmente `CA-ID-04`, `CA-ID-11`, `CA-ID-15`, `CA-ID-16`, `CA-ID-17`, `CA-ID-18`, `CA-ID-19`, `CA-ID-20`).
+
+**Dependencias respecto a otras tareas:** `T-ID-01`, `T-ID-02`, `T-ID-03`, `T-ID-04`.
+
+**Comportamientos que deberán probarse:**
+- `POST /auth/register`: `201` con datos visibles tras `commit()`, `409` ante correo duplicado, `422` ante contraseña `< 15`/`> 128`/solo espacios o campo `role`/`extra` (`extra="forbid"`).
+- `POST /auth/token`: `200` con `access_token` JWT válido (`sub`, `role`, `iat`, `exp`), `401` uniforme + `WWW-Authenticate: Bearer` ante credenciales inválidas o usuario inactivo (`is_active=False`), `422` ante formulario incompleto.
+- Dependencias `get_current_user`, `require_admin` y `require_customer` en endpoints de prueba protegidos: rechazo `401` sin token/expirado/firma inválida/claims faltantes/usuario inexistente/inactivo/perfil discordante, rechazo `403` entre perfiles (`CUSTOMER` en `require_admin` y `ADMIN` en `require_customer`), y entrega confiable de `AuthenticatedUser.user_id`.
+- Protección de datos sensibles: los errores `422`/`401`/`409` y trazas no exponen contraseñas, hashes, `JWT_SECRET_KEY` ni tokens; los tokens solo aparecen legítimamente en `200` de `POST /auth/token`.
+- Persistencia tras reinicio en Docker Compose (`alembic upgrade head` + `bootstrap_cli` + reinicio de contenedores conservando `ADMIN` y clientes sin duplicación) y regresión completa de la suite (`python -m pytest -v`).
+
+**Resultado esperado:** Módulo Identity & Access funcional de extremo a extremo, documentado con estilo Doxygen, verificable en Docker Compose y con dependencias listas para la integración posterior con Orders e Inventory.
+
+**Criterios de verificación:**
+- Ejecución completa de `python -m pytest tests/unit/identity/ tests/integration/identity/ -v` y regresión total de pruebas existentes (`python -m pytest -v`).
+- Arranque y prueba de persistencia tras reinicio con `docker compose up --build -d` y `docker compose restart`.
+
+**Evidencia TDD:** Pendiente hasta ejecutar.
+
+---
+
+## Matriz de trazabilidad de criterios de aceptación
+
+| Criterio | Tareas asociadas | Cobertura principal |
+| --- | --- | --- |
+| **CA-ID-01** | `T-ID-01`, `T-ID-03`, `T-ID-05` | Registro válido `CUSTOMER`, política `15–128`, Argon2, `201` tras `commit()` |
+| **CA-ID-02** | `T-ID-02`, `T-ID-03`, `T-ID-05` | Correo duplicado (secuencial y concurrente), savepoint/rollback, `409` |
+| **CA-ID-03** | `T-ID-01`, `T-ID-03`, `T-ID-05` | Email inválido o contraseña `< 15`, `> 128` o solo espacios → `422` sin exponer contraseña |
+| **CA-ID-04** | `T-ID-05` | Campo `role` o extra en `/auth/register` → `422` (`extra="forbid"`) |
+| **CA-ID-05** | `T-ID-02`, `T-ID-03` | Bootstrap inicial `ADMIN` post-migración desde entorno |
+| **CA-ID-06** | `T-ID-02`, `T-ID-03` | Idempotencia de bootstrap sin sobrescribir contraseña ni `UUID` |
+| **CA-ID-07** | `T-ID-02`, `T-ID-03` | Fallo controlado ante `CUSTOMER` previo o `ADMIN` con otro correo |
+| **CA-ID-08** | `T-ID-03` | Fallo controlado ante variables faltantes o contraseña fuera de `15–128` |
+| **CA-ID-09** | `T-ID-04`, `T-ID-05` | Login OAuth2 `POST /auth/token` → `200`, JWT `HS256`, `sub`/`role`/`iat`/`exp` |
+| **CA-ID-10** | `T-ID-04`, `T-ID-05` | Credenciales inválidas → `401` uniforme (`detail`) + `WWW-Authenticate: Bearer` |
+| **CA-ID-11** | `T-ID-05` | Formulario `/auth/token` incompleto → `422` sin exponer credenciales |
+| **CA-ID-12** | `T-ID-01`, `T-ID-04`, `T-ID-05` | JWT válido + usuario activo y rol coincidente → `AuthenticatedUser` |
+| **CA-ID-13** | `T-ID-04`, `T-ID-05` | Token ausente, malformado, claims faltantes, firma errónea o expirado → `401` |
+| **CA-ID-14** | `T-ID-04`, `T-ID-05` | Usuario inexistente o rol en BD distinto al token → `401` |
+| **CA-ID-15** | `T-ID-04`, `T-ID-05` | `CUSTOMER` en `require_admin` → `403`; `ADMIN` en `require_customer` → `403` |
+| **CA-ID-16** | `T-ID-01`, `T-ID-04`, `T-ID-05` | Suministro exclusivo de `AuthenticatedUser.user_id` verificado |
+| **CA-ID-17** | `T-ID-02`, `T-ID-03`, `T-ID-05` | Hash Argon2 en `users.hashed_password` y persistencia tras reinicio Compose |
+| **CA-ID-18** | `T-ID-01`, `T-ID-03`, `T-ID-04`, `T-ID-05` | Núcleo puro en unitarias, clave JWT ≥ 32 bytes y cero exposición involuntaria |
+| **CA-ID-19** | `T-ID-04`, `T-ID-05` | Cuentas inactivas (`is_active=False`) rechazadas con `401` en login y JWT |
+| **CA-ID-20** | `T-ID-02`, `T-ID-03`, `T-ID-05` | Unicidad de `ADMIN` bajo concurrencia e índice único parcial en PostgreSQL |

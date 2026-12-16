@@ -104,3 +104,25 @@ Se actualizaron `specs/identity/spec.md` (estado `aprobada`, criterios `CA-ID-01
 ### Observaciones
 
 Decisiones internas, de persistencia, arquitectura compartida, concurrencia y contratos entre módulos aprobadas por Javier Otero como responsable de Identity y coordinador técnico. Quedan pendientes de ejecución la definición de `tasks.md`, la implementación TDD (incluida la nueva migración sobre `508bfd71d702`), la consolidación de infraestructura común y la integración posterior con Orders e Inventory.
+
+## ID-005. Definición de tareas del módulo Identity & Access
+
+- **Fecha:** 2026-12-16 12:41 -04:00
+- **Agente:** Antigravity (Gemini 4 Hydrogen, tasks)
+- **Etapa:** tasks
+
+### Prompt
+
+Elaborar `specs/identity/tasks.md` sobre la rama `javier/identity` siguiendo `specs/templates/tasks-template.md` y a partir de `AGENTS.md`, `memory.md`, la constitución, los requisitos, `specs/identity/spec.md`, `specs/identity/plan.md`, `specs/identity/README.md`, `docs/conventions.md`, `docs/git-workflow.md` y `docs/prompts/identity.md`.
+
+Organizar el desarrollo en cinco tareas principales (`T-ID-01` Dominio y contratos, `T-ID-02` Infraestructura y persistencia, `T-ID-03` Registro e inicialización, `T-ID-04` Autenticación y autorización, `T-ID-05` Integración y verificación) garantizando trazabilidad completa de `CA-ID-01` a `CA-ID-20`, dependencias, comportamientos a probar, verificación, secuencia de ejecución y ciclos TDD (`RED`, `GREEN`, `REFACTOR`, `REGRESIÓN`). Incorporar en `tasks.md` y ajustar únicamente en `spec.md` y `plan.md` las precisiones técnicas sobre claves JWT (fuente aleatoria criptográficamente segura; comprobación de 32 bytes sin presentarla como medición de entropía), retorno legítimo de tokens en autenticación vs exposición involuntaria en errores/logs/otras respuestas, comprobación previa del head de Alembic sin reescribir migraciones, confirmación transaccional antes de responder éxito en escritura, uso de contratos existentes sin modificar Orders ni sus simulaciones y separación entre pruebas unitarias sin PostgreSQL e integración en BD aislada. Actualizar `specs/identity/README.md` y no implementar código, pruebas, migraciones, cambios en Orders/Inventory, nuevas dependencias, commits ni marcar tareas completadas.
+
+### Respuesta
+
+Se crearon las tareas en `specs/identity/tasks.md` estructuradas en `T-ID-01` a `T-ID-05` en orden secuencial, cada una con objetivo, alcance/componentes, requisitos/reglas/criterios asociados, dependencias, comportamientos a probar, resultado esperado, criterios de verificación, evidencia TDD pendiente y estado sin completar, además de una matriz de trazabilidad que cubre `CA-ID-01` a `CA-ID-20`.
+
+Se aplicaron las precisiones técnicas solicitadas en `specs/identity/spec.md` y `specs/identity/plan.md` (aclaración de longitud mínima de 32 bytes de clave JWT frente a fuente aleatoria criptográficamente segura, retorno legítimo de token en `POST /auth/token` vs protección ante exposición involuntaria, comprobación previa del head de Alembic `508bfd71d702`, confirmación transaccional antes de responder éxito en escrituras y respeto a los casos de uso y mocks actuales de Orders) y se actualizó `specs/identity/README.md`. No se creó código Python, pruebas, migraciones ni commits.
+
+### Observaciones
+
+Pendiente de revisión de `specs/identity/tasks.md` por Javier Otero antes de comenzar inmediatamente la implementación TDD de `T-ID-01`.
