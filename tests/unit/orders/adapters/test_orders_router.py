@@ -1,4 +1,14 @@
-"""Tests para el router de confirmación de pedidos (adaptador HTTP)."""
+# ============================================================
+"""
+@file tests/unit/orders/adapters/test_orders_router.py
+@author Marco Girotto, Gustavo Morales
+@brief Pruebas unitarias del router HTTP de Orders sobre aplicación de prueba aislada.
+
+@see app/orders/adapters/inbound/http/router.py
+@see specs/orders/spec.md
+"""
+# ============================================================
+
 import pytest
 from uuid import uuid4, UUID
 from decimal import Decimal
@@ -34,7 +44,9 @@ app.dependency_overrides[orders_http.item_use_case] = orders_http.get_add_item_u
 
 
 class MockOrderRepo:
-    """Mock repository para pruebas."""
+    """
+    @brief Doble en memoria de OrderRepository para pruebas HTTP aisladas.
+    """
     def __init__(self, orders_dict=None):
         self._orders = orders_dict or {}
         self.saved_orders = []
@@ -51,7 +63,9 @@ class MockOrderRepo:
 
 
 class MockInventoryPort:
-    """Mock puerto de inventario para pruebas."""
+    """
+    @brief Doble en memoria de InventoryPort para pruebas HTTP aisladas.
+    """
     def __init__(self):
         self.deducted_items = []
         self.raise_error = None

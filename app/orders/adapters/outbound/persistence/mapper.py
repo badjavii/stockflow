@@ -1,18 +1,35 @@
-"""Mapper entre entidades de dominio y modelos SQLAlchemy."""
-from decimal import Decimal
-from datetime import datetime
-from uuid import UUID
+# ============================================================
+"""
+@file app/orders/adapters/outbound/persistence/mapper.py
+@author Marco Girotto
+@brief Mapeador bidireccional entre entidades Order/OrderItem y modelos ORM.
 
+@details Traduce agregados de dominio hacia OrderModel/OrderItemModel y
+         reconstruye entidades de dominio desde filas SQLAlchemy sin
+         ejecutar cálculos de totales ni reglas de stock.
+
+@see app/orders/domain/entities.py
+@see app/orders/adapters/outbound/persistence/models.py
+"""
+# ============================================================
+
+from app.orders.adapters.outbound.persistence.models import OrderItemModel, OrderModel
 from app.orders.domain.entities import Order, OrderItem, OrderStatus
-from app.orders.adapters.outbound.persistence.models import OrderModel, OrderItemModel
 
 
 class OrderMapper:
-    """Mapper estático para convertir entre dominio y persistencia."""
+    """
+    @brief Conversor estático entre dominio Orders y persistencia SQLAlchemy.
+    """
 
     @staticmethod
     def to_model(domain_order: Order) -> OrderModel:
-        """Convierte entidad de dominio a modelo SQLAlchemy."""
+        """
+        @brief Convierte una entidad Order y sus ítems al árbol ORM de SQLAlchemy.
+
+        @param domain_order Entidad Order de dominio.
+        @return Instancia OrderModel con sus OrderItemModel asociados sin adjuntar a sesión.
+        """
         model = OrderModel(
             id=domain_order.id,
             customer_id=domain_order.customer_id,
@@ -21,7 +38,6 @@ class OrderMapper:
             updated_at=domain_order.updated_at,
         )
 
-        # Mapear items
         for item in domain_order.items:
             item_model = OrderItemModel(
                 id=item.id,
@@ -37,7 +53,12 @@ class OrderMapper:
 
     @staticmethod
     def to_domain(model: OrderModel) -> Order:
-        """Convierte modelo SQLAlchemy a entidad de dominio."""
+        """
+        @brief Reconstruye una entidad Order de dominio a partir de un OrderModel.
+
+        @param model Instancia OrderModel recuperada de SQLAlchemy.
+        @return Entidad Order con sus líneas mapeadas y estado OrderStatus.
+        """
         items = [
             OrderItem(
                 id=item.id,

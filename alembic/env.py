@@ -1,59 +1,52 @@
-from logging.config import fileConfig
+# ============================================================
+"""
+@file alembic/env.py
+@author Javier Otero
+@brief Entorno único de migraciones Alembic para StockFlow.
 
-from sqlalchemy import engine_from_config
-from sqlalchemy import pool
+@details Obtiene la URL de conexión desde DATABASE_URL y utiliza la Base
+         declarativa compartida en app.infrastructure.database donde convergen
+         los modelos ORM de Identity, Orders e Inventory.
+
+@see app/infrastructure/database.py
+@see specs/identity/plan.md
+@see docs/architecture.md
+"""
+# ============================================================
+
+from logging.config import fileConfig
+import os
+import sys
 
 from alembic import context
+from sqlalchemy import engine_from_config, pool
 
-# this is the Alembic Config object, which provides
-# access to the values within the .ini file in use.
-config = context.config
-
-# Interpret the config file for Python logging.
-# This line sets up loggers basically.
-if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
-
-# add your model's MetaData object here
-# for 'autogenerate' support
-import sys
-import os
+# Asegura que el paquete raíz app/ esté disponible en sys.path.
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-# Import models from all modules and use a single MetaData or Base
-from app.orders.adapters.outbound.persistence.models import Base as OrdersBase
-from app.identity.adapters.outbound.persistence.models import Base as IdentityBase
-from app.inventory.adapters.outbound.persistence.models import Base as InventoryBase
-from sqlalchemy import MetaData
+from app.identity.adapters.outbound.persistence.models import UserModel  # noqa: F401
+from app.infrastructure.database import Base, resolve_alembic_database_url
+from app.inventory.adapters.outbound.persistence.models import ProductModel  # noqa: F401
+from app.orders.adapters.outbound.persistence.models import OrderItemModel, OrderModel  # noqa: F401
 
-# Merge metadata
-target_metadata = MetaData()
-for t in OrdersBase.metadata.tables.values():
-    t.tometadata(target_metadata)
-for t in IdentityBase.metadata.tables.values():
-    t.tometadata(target_metadata)
-for t in InventoryBase.metadata.tables.values():
-    t.to_metadata(target_metadata)
+config = context.config
 
-# other values from the config, defined by the needs of env.py,
-# can be acquired:
-# my_important_option = config.get_main_option("my_important_option")
-# ... etc.
+if config.config_file_name is not None:
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
+
+target_metadata = Base.metadata
+
+
+def _resolve_database_url() -> str:
+    """Resuelve la URL de Alembic priorizando sqlalchemy.url explícita sobre DATABASE_URL."""
+    return resolve_alembic_database_url(config.get_main_option("sqlalchemy.url"))
 
 
 def run_migrations_offline() -> None:
-    """Run migrations in 'offline' mode.
-
-    This configures the context with just a URL
-    and not an Engine, though an Engine is acceptable
-    here as well.  By skipping the Engine creation
-    we don't even need a DBAPI to be available.
-
-    Calls to context.execute() here emit the given string to the
-    script output.
-
     """
-    url = config.get_main_option("sqlalchemy.url")
+    @brief Ejecuta migraciones en modo offline usando DATABASE_URL.
+    """
+    url = _resolve_database_url()
     context.configure(
         url=url,
         target_metadata=target_metadata,
@@ -66,21 +59,22 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    """Run migrations in 'online' mode.
-
-    In this scenario we need to create an Engine
-    and associate a connection with the context.
-
     """
+    @brief Ejecuta migraciones en modo online contra PostgreSQL.
+    """
+    section = dict(config.get_section(config.config_ini_section, {}))
+    section["sqlalchemy.url"] = _resolve_database_url()
+
     connectable = engine_from_config(
-        config.get_section(config.config_ini_section, {}),
+        section,
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
     )
 
     with connectable.connect() as connection:
         context.configure(
-            connection=connection, target_metadata=target_metadata
+            connection=connection,
+            target_metadata=target_metadata,
         )
 
         with context.begin_transaction():

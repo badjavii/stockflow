@@ -1,4 +1,14 @@
-"""Tests para repositorio SQLAlchemy implementando el puerto OrderRepository."""
+# ============================================================
+"""
+@file tests/unit/orders/test_persistence_repository.py
+@author Marco Girotto
+@brief Pruebas unitarias de SqlAlchemyOrderRepository y mapeo con OrderMapper.
+
+@see app/orders/adapters/outbound/persistence/repository.py
+@see specs/orders/spec.md
+"""
+# ============================================================
+
 import pytest
 from decimal import Decimal
 from uuid import uuid4, UUID
@@ -12,8 +22,15 @@ from app.orders.adapters.outbound.persistence.repository import SqlAlchemyOrderR
 from app.orders.adapters.outbound.persistence.models import OrderModel, OrderItemModel
 
 
+# ============================================================
+# Pruebas del repositorio SQLAlchemy de pedidos
+# ============================================================
+
+
 class TestSqlAlchemyOrderRepository:
-    """Tests del repositorio SQLAlchemy."""
+    """
+    @brief Pruebas unitarias de lectura, guardado y listado sobre sesión simulada.
+    """
 
     def setup_method(self):
         """Configurar mocks para cada test."""
@@ -185,8 +202,15 @@ class TestSqlAlchemyOrderRepository:
         assert not hasattr(added_model, 'calculate_subtotal')
 
 
+# ============================================================
+# Pruebas de integración repositorio-mapeador en memoria
+# ============================================================
+
+
 class TestRepositoryIntegrationWithMapper:
-    """Tests de integración repositorio + mapper."""
+    """
+    @brief Pruebas de ida y vuelta de agregados mediante OrderMapper.
+    """
 
     def test_round_trip_domain_model_domain(self) -> None:
         """Dominio → Modelo → Dominio debe preservar todos los datos."""

@@ -1,4 +1,14 @@
-"""Tests para el fake en memoria del puerto de inventario (stock)."""
+# ============================================================
+"""
+@file tests/unit/orders/test_inventory_fake.py
+@author Marco Girotto
+@brief Pruebas unitarias del doble en memoria de inventario para Orders.
+
+@see app/orders/adapters/outbound/inventory/in_memory_stock.py
+@see specs/orders/spec.md
+"""
+# ============================================================
+
 import pytest
 from uuid import uuid4, UUID
 from decimal import Decimal
@@ -17,8 +27,15 @@ from app.orders.domain.exceptions import (
 )
 
 
+# ============================================================
+# Dobles y pruebas de reservas todo-o-nada
+# ============================================================
+
+
 class MockOrderRepository:
-    """Mock simple del repositorio de pedidos."""
+    """
+    @brief Doble en memoria de OrderRepository para pruebas con inventario simulado.
+    """
     def __init__(self):
         self.orders = {}
         self.saved_orders = []
@@ -31,7 +48,9 @@ class MockOrderRepository:
 
 
 class InMemoryInventoryPort(InventoryPort):
-    """Fake en memoria del puerto de inventario."""
+    """
+    @brief Doble en memoria del puerto de inventario para verificar reservas.
+    """
     
     def __init__(self, initial_stock: dict[UUID, int] = None):
         self.stock = initial_stock or {}

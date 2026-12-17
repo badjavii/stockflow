@@ -14,9 +14,9 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.identity.adapters.inbound.error_handlers import SanitizedServerError
 from app.main import app
 from app.orders.adapters.outbound.persistence.repository import SqlAlchemyOrderRepository
 
@@ -112,13 +112,19 @@ def test_commit_failure(database, draft, purchase, catalog):
             "DEFERRABLE INITIALLY DEFERRED"
         ))
     before = snapshot(database, order)
-    with catalog("CUSTOMER", owner) as client, pytest.raises(IntegrityError) as failure:
-        client.post(f"/orders/{order}/confirm")
-    assert failure.value.orig.sqlstate == "23503"
     with catalog("CUSTOMER", owner) as signed, TestClient(
         app, raise_server_exceptions=False, headers=signed.headers
     ) as client:
-        assert client.post(f"/orders/{order}/confirm").status_code == 500
+        response = client.post(f"/orders/{order}/confirm")
+        assert response.status_code == 500
+        assert response.json() == {"detail": "Error interno del servidor."}
+        assert "allowed_status" not in response.text
+        assert "23503" not in response.text
+    assert snapshot(database, order) == before
+    with catalog("CUSTOMER", owner) as client, pytest.raises(SanitizedServerError) as failure:
+        client.post(f"/orders/{order}/confirm")
+    assert "IntegrityError" in str(failure.value)
+    assert failure.value.__cause__ is None
     assert snapshot(database, order) == before
 
 

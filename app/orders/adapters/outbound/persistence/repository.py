@@ -1,40 +1,79 @@
-"""Repositorio SQLAlchemy implementando el puerto OrderRepository."""
+# ============================================================
+"""
+@file app/orders/adapters/outbound/persistence/repository.py
+@author Marco Girotto, Gustavo Morales
+@brief Repositorios SQLAlchemy que implementan OrderRepository.
+
+@details SqlAlchemyOrderRepository provee lectura y persistencia sin commits
+         independientes (la transacción pertenece al llamador) y
+         LockedOrderRepository añade bloqueo pesimista de fila para escrituras.
+
+@see app/orders/application/ports/order_repository.py
+@see specs/orders/spec.md
+@see specs/inventory/RF-05/task.md
+"""
+# ============================================================
+
 from typing import List, Optional
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.orders.adapters.outbound.persistence.mapper import OrderMapper
+from app.orders.adapters.outbound.persistence.models import OrderModel
 from app.orders.application.ports.order_repository import OrderRepository
 from app.orders.domain.entities import Order
-from app.orders.adapters.outbound.persistence.models import OrderModel
-from app.orders.adapters.outbound.persistence.mapper import OrderMapper
+
+
+# ============================================================
+# Repositorio base SQLAlchemy de pedidos
+# ============================================================
 
 
 class SqlAlchemyOrderRepository(OrderRepository):
-    """Implementación de OrderRepository usando SQLAlchemy."""
+    """
+    @brief Implementación SQLAlchemy del puerto OrderRepository.
+    """
 
     def __init__(self, session: Session):
         self.session = session
 
     def get_by_id(self, order_id: UUID) -> Optional[Order]:
+        """
+        @brief Recupera un pedido por UUID sin bloqueo de fila.
+
+        @param order_id Identificador UUID del pedido.
+        @return Entidad Order reconstruida o None si no existe.
+        """
         model = self.session.get(OrderModel, order_id)
         if model is None:
             return None
         return OrderMapper.to_domain(model)
 
     def save(self, order: Order) -> None:
+        """
+        @brief Inserta o actualiza el pedido y sus ítems mediante merge y flush sin commit.
+
+        @param order Entidad Order de dominio a sincronizar con la sesión activa.
+        """
         model = OrderMapper.to_model(order)
-        # Usar merge para manejar tanto insert como update
         self.session.merge(model)
         self.session.flush()
 
     def list_by_customer(self, customer_id: UUID) -> List[Order]:
+        """
+        @brief Consulta todos los pedidos asociados al cliente indicado.
+
+        @param customer_id Identificador UUID del cliente propietario.
+        @return Lista de entidades Order pertenecientes al cliente.
+        """
         models = (
             self.session.query(OrderModel)
             .filter(OrderModel.customer_id == customer_id)
             .all()
         )
         return [OrderMapper.to_domain(model) for model in models]
+
 
 # ============================================================
 class LockedOrderRepository(SqlAlchemyOrderRepository):
