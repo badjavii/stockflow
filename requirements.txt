@@ -1,0 +1,21 @@
+# HTTP
+fastapi>=0.115,<1
+uvicorn>=0.34,<1
+python-multipart>=0.0.20,<1
+email-validator>=2.2,<3
+pydantic-settings>=2.7,<3
+
+# Persistencia
+SQLAlchemy>=2.0,<2.1
+psycopg[binary]>=3.2,<4
+alembic>=1.14,<2
+
+# Autenticación
+PyJWT>=2.10,<3
+pwdlib[argon2]>=0.2,<1
+
+# Pruebas
+pytest>=8.3,<10
+httpx>=0.28,<1
+
+psycopg2-binary==2.9.10

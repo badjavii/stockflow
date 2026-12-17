@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="650" height="112" viewBox="0 0 650 112" role="img" aria-labelledby="title">
+  <title id="title">StockFlow</title>
+  <rect width="100%" height="100%" fill="none"/>
+  <text font-family="Courier New, monospace" font-size="13.5" fill="#A6D189" xml:space="preserve">
+    <tspan x="15" y="23">███████╗████████╗ ██████╗  ██████╗██╗  ██╗███████╗██╗      ██████╗ ██╗    ██╗</tspan>
+    <tspan x="15" y="37">██╔════╝╚══██╔══╝██╔═══██╗██╔════╝██║ ██╔╝██╔════╝██║     ██╔═══██╗██║    ██║</tspan>
+    <tspan x="15" y="51">███████╗   ██║   ██║   ██║██║     █████╔╝ █████╗  ██║     ██║   ██║██║ █╗ ██║</tspan>
+    <tspan x="15" y="65">╚════██║   ██║   ██║   ██║██║     ██╔═██╗ ██╔══╝  ██║     ██║   ██║██║███╗██║</tspan>
+    <tspan x="15" y="79">███████║   ██║   ╚██████╔╝╚██████╗██║  ██╗██║     ███████╗╚██████╔╝╚███╔███╔╝</tspan>
+    <tspan x="15" y="93">╚══════╝   ╚═╝    ╚═════╝  ╚═════╝╚═╝  ╚═╝╚═╝     ╚══════╝ ╚═════╝  ╚══╝╚══╝</tspan>
+  </text>
+</svg>
