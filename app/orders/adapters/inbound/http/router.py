@@ -1,38 +1,55 @@
-"""Router para endpoints de pedidos."""
-from decimal import Decimal
+# ============================================================
+"""
+@file app/orders/adapters/inbound/http/router.py
+@author Marco Girotto, Gustavo Morales
+@brief Enrutadores HTTP de Orders (operaciones transaccionales y rutas en integración).
+
+@details Define items_router para confirmación y adición de ítems conectados
+         a PostgreSQL/Inventory mediante app.orders.adapters.inbound.http.items,
+         junto con router que mantiene las rutas provisionales con dobles
+         desarrolladas inicialmente por Marco Girotto.
+
+@warning router emplea get_current_user_id simulado y dependencias globales de
+         prueba; únicamente items_router se publica en app/main.py hasta
+         completar la integración funcional pendiente.
+
+@see app/orders/adapters/inbound/http/items.py
+@see specs/orders/spec.md
+@see specs/inventory/RF-05/task.md
+"""
+# ============================================================
+
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session
 
-from app.main import app
-from app.orders.domain.exceptions import (
-    EmptyOrderError,
-    AlreadyConfirmedOrderError,
-    InsufficientStockError,
-    OrderNotFoundError,
-    UnauthorizedOrderAccessError,
-    InvalidQuantityError,
-)
-
-from app.orders.application.ports.order_repository import OrderRepository
+from app.orders.adapters.inbound.http.items import confirmation_use_case, customer_id, item_use_case
+from app.orders.adapters.inbound.http.schemas import AddItemRequest, OrderResponse
+from app.orders.adapters.outbound.inventory.in_memory_stock import InMemoryStockInventoryPort
 from app.orders.application.ports.inventory_port import InventoryPort
+from app.orders.application.ports.order_repository import OrderRepository
 from app.orders.application.use_cases import (
+    AddItemToOrderUseCase,
     ConfirmOrderUseCase,
     CreateOrderUseCase,
-    AddItemToOrderUseCase,
     GetOrderUseCase,
     ListOrdersUseCase,
 )
-from app.orders.adapters.outbound.persistence.repository import SqlAlchemyOrderRepository
-from app.orders.adapters.outbound.inventory.in_memory_stock import InMemoryStockInventoryPort
-from app.orders.adapters.inbound.http.schemas import OrderResponse, AddItemRequest
+from app.orders.domain.exceptions import (
+    AlreadyConfirmedOrderError,
+    EmptyOrderError,
+    InsufficientStockError,
+    InvalidQuantityError,
+    OrderNotFoundError,
+    ProductNotFoundError,
+    UnauthorizedOrderAccessError,
+)
 
-# Nota: Esta es una versión simplificada para pruebas.
-# En producción, los adapters deberían inyectarse vía dependencias o container.
 
-# Mock global para DI (en producción usar Depends con container)
+# ============================================================
+# Proveedores provisionales de dependencias para router
+# ============================================================
+
 _order_repo: OrderRepository | None = None
 _inventory_port: InventoryPort | None = None
 _confirm_order_use_case: ConfirmOrderUseCase | None = None
@@ -43,32 +60,42 @@ _list_orders_use_case: ListOrdersUseCase | None = None
 
 
 def get_order_repo() -> OrderRepository:
-    """Obtiene el repositorio de pedidos."""
+    """
+    @brief Provee un repositorio simulado provisional cuando no hay inyección en pruebas.
+
+    @warning Implementación provisional basada en unittest.mock.Mock.
+    @return Instancia de OrderRepository para pruebas unitarias.
+    """
     global _order_repo
     if _order_repo is None:
-        # En producción: Session = Depends(get_db_session)
-        # Aquí usamos un mock simple
         from unittest.mock import Mock
+
         _order_repo = Mock(spec=OrderRepository)
     return _order_repo
 
 
 def get_inventory_port() -> InventoryPort:
-    """Obtiene el puerto de inventario."""
+    """
+    @brief Provee un adaptador en memoria provisional para pruebas aisladas.
+
+    @return Instancia InMemoryStockInventoryPort sin conexión a base de datos.
+    """
     global _inventory_port
     if _inventory_port is None:
-        # En producción: InventoryPort = Depends(get_inventory_adapter)
-        # Aquí usamos el fake en memoria para pruebas
         _inventory_port = InMemoryStockInventoryPort(initial_stock={})
     return _inventory_port
 
 
 def set_order_repo_for_testing(repo: OrderRepository) -> None:
-    """Permite inyectar un repositorio para pruebas."""
+    """
+    @brief Inyecta un repositorio de prueba y reinicia la caché de casos de uso.
+
+    @param repo Implementación simulada o en memoria de OrderRepository.
+    """
     global _order_repo
     _order_repo = repo
-    # Resetear casos de uso para que usen el nuevo repo
-    global _confirm_order_use_case, _create_order_use_case, _add_item_use_case, _get_order_use_case, _list_orders_use_case
+    global _confirm_order_use_case, _create_order_use_case, _add_item_use_case
+    global _get_order_use_case, _list_orders_use_case
     _confirm_order_use_case = None
     _create_order_use_case = None
     _add_item_use_case = None
@@ -77,100 +104,106 @@ def set_order_repo_for_testing(repo: OrderRepository) -> None:
 
 
 def set_inventory_port_for_testing(port: InventoryPort) -> None:
-    """Permite inyectar un puerto de inventario para pruebas."""
+    """
+    @brief Inyecta un puerto de inventario de prueba y reinicia los casos de uso dependientes.
+
+    @param port Implementación simulada de InventoryPort.
+    """
     global _inventory_port
     _inventory_port = port
-    # Resetear casos de uso que usan inventario
     global _confirm_order_use_case, _add_item_use_case
     _confirm_order_use_case = None
     _add_item_use_case = None
 
 
 def get_confirm_order_use_case() -> ConfirmOrderUseCase:
-    """Obtiene el caso de uso de confirmación."""
+    """@brief Construye o reutiliza ConfirmOrderUseCase con dependencias de prueba."""
     global _confirm_order_use_case
     if _confirm_order_use_case is None:
         _confirm_order_use_case = ConfirmOrderUseCase(
             order_repo=get_order_repo(),
-            inventory_port=get_inventory_port()
+            inventory_port=get_inventory_port(),
         )
     return _confirm_order_use_case
 
 
 def get_create_order_use_case() -> CreateOrderUseCase:
-    """Obtiene el caso de uso de creación."""
+    """@brief Construye o reutiliza CreateOrderUseCase con dependencias de prueba."""
     global _create_order_use_case
     if _create_order_use_case is None:
-        _create_order_use_case = CreateOrderUseCase(
-            order_repo=get_order_repo()
-        )
+        _create_order_use_case = CreateOrderUseCase(order_repo=get_order_repo())
     return _create_order_use_case
 
 
 def get_add_item_use_case() -> AddItemToOrderUseCase:
-    """Obtiene el caso de uso de agregar ítem."""
+    """@brief Construye o reutiliza AddItemToOrderUseCase con dependencias de prueba."""
     global _add_item_use_case
     if _add_item_use_case is None:
         _add_item_use_case = AddItemToOrderUseCase(
             order_repo=get_order_repo(),
-            inventory_port=get_inventory_port()
+            inventory_port=get_inventory_port(),
         )
     return _add_item_use_case
 
 
 def get_get_order_use_case() -> GetOrderUseCase:
-    """Obtiene el caso de uso de consultar pedido."""
+    """@brief Construye o reutiliza GetOrderUseCase con dependencias de prueba."""
     global _get_order_use_case
     if _get_order_use_case is None:
-        _get_order_use_case = GetOrderUseCase(
-            order_repo=get_order_repo()
-        )
+        _get_order_use_case = GetOrderUseCase(order_repo=get_order_repo())
     return _get_order_use_case
 
 
 def get_list_orders_use_case() -> ListOrdersUseCase:
-    """Obtiene el caso de uso de listar pedidos."""
+    """@brief Construye o reutiliza ListOrdersUseCase con dependencias de prueba."""
     global _list_orders_use_case
     if _list_orders_use_case is None:
-        _list_orders_use_case = ListOrdersUseCase(
-            order_repo=get_order_repo()
-        )
+        _list_orders_use_case = ListOrdersUseCase(order_repo=get_order_repo())
     return _list_orders_use_case
 
 
 def get_current_user_id() -> UUID:
-    """Mock de usuario autenticado. En producción validate JWT."""
-    # Placeholder - en producción extraer del token JWT
+    """
+    @brief Devuelve un identificador UUID fijo provisional para pruebas unitarias de router.
+
+    @warning Placeholder pendiente de sustitución por la dependencia real de Identity.
+    @return Identificador UUID sintético fijo.
+    """
     return UUID("550e8400-e29b-41d4-a716-446655440000")
 
 
-# Router con prefijo /orders
+# ============================================================
+# Routers y endpoints de pedidos
+# ============================================================
+
+## @brief Enrutador provisional de creación y consultas sin conexión persistente real.
 router = APIRouter(prefix="/orders", tags=["orders"])
 
+## @brief Escrituras autenticadas con una transacción por solicitud.
+items_router = APIRouter(prefix="/orders", tags=["orders"])
 
-@router.post("/{order_id}/confirm", response_model=OrderResponse, status_code=200)
+
+@items_router.post("/{order_id}/confirm", response_model=OrderResponse, status_code=200)
 def confirm_order(
     order_id: UUID,
-    user_id: UUID = Depends(get_current_user_id),
-    use_case: ConfirmOrderUseCase = Depends(get_confirm_order_use_case),
+    user_id: UUID = Depends(customer_id),
+    use_case: ConfirmOrderUseCase = Depends(confirmation_use_case, scope="function"),
 ):
     """
-    Confirma un pedido (solo si pertenece al usuario autenticado).
-    
-    - **order_id**: UUID del pedido a confirmar.
-    - **user_id**: Extraído del JWT (en producción).
-    
-    Estados posibles:
-    - 200 OK: Pedido confirmado.
-    - 400 Bad Request: Pedido vacío (EmptyOrderError).
-    - 403 Forbidden: Usuario no autorizado (UnauthorizedOrderAccessError).
-    - 404 Not Found: Pedido no existe (OrderNotFoundError).
-    - 409 Conflict: Ya confirmado (AlreadyConfirmedOrderError).
-    - 422 Unprocessable Entity: Stock insuficiente (InsufficientStockError).
+    @brief Confirma un pedido perteneciente al cliente autenticado descontando stock (RF-10).
+
+    @param order_id Identificador UUID del pedido a confirmar.
+    @param user_id Identificador UUID del cliente autenticado verificado.
+    @param use_case Caso de uso transaccional con repositorio bloqueado e InventoryAdapter.
+
+    @return Representación OrderResponse del pedido confirmado.
+
+    @exception HTTPException 400 si el pedido está vacío, 403 si no es propietario,
+                             404 si no existe, 409 si ya estaba confirmado o 422 si
+                             falta producto o stock.
     """
     try:
         result = use_case.execute(order_id=order_id, user_id=user_id)
-        from app.orders.adapters.inbound.http.schemas import OrderResponse
         return OrderResponse(
             id=result.order.id,
             customer_id=result.order.customer_id,
@@ -191,27 +224,29 @@ def confirm_order(
     except EmptyOrderError:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cannot confirm an empty order"
+            detail="Cannot confirm an empty order",
         )
     except AlreadyConfirmedOrderError:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Order is already confirmed"
+            detail="Order is already confirmed",
         )
+    except ProductNotFoundError as error:
+        raise HTTPException(422, "Product unavailable") from error
     except InsufficientStockError as e:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=str(e)
+            detail=str(e),
         )
     except OrderNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Order not found"
+            detail="Order not found",
         )
     except UnauthorizedOrderAccessError:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="User is not the owner of this order"
+            detail="User is not the owner of this order",
         )
 
 
@@ -221,16 +256,14 @@ def create_order(
     use_case: CreateOrderUseCase = Depends(get_create_order_use_case),
 ):
     """
-    Crea un nuevo pedido en estado DRAFT para el cliente autenticado.
-    
-    - **user_id**: Extraído del JWT (en producción).
-    
-    Estados posibles:
-    - 201 Created: Pedido creado en estado DRAFT.
-    - 401 Unauthorized: No autenticado (en producción con JWT real).
+    @brief Crea un nuevo pedido en estado DRAFT para el usuario suministrado (RF-07).
+
+    @param user_id Identificador UUID provisto por la dependencia de autenticación.
+    @param use_case Caso de uso de creación de pedido.
+
+    @return Representación OrderResponse del pedido creado.
     """
     result = use_case.execute(customer_id=user_id)
-    from app.orders.adapters.inbound.http.schemas import OrderResponse
     return OrderResponse(
         id=result.order.id,
         customer_id=result.order.customer_id,
@@ -250,30 +283,26 @@ def create_order(
     )
 
 
-@router.post("/{order_id}/items", response_model=OrderResponse, status_code=200)
+@items_router.post("/{order_id}/items", response_model=OrderResponse, status_code=200)
 def add_item_to_order(
     order_id: UUID,
     item_data: AddItemRequest,
-    user_id: UUID = Depends(get_current_user_id),
-    use_case: AddItemToOrderUseCase = Depends(get_add_item_use_case),
+    user_id: UUID = Depends(customer_id),
+    use_case: AddItemToOrderUseCase = Depends(item_use_case, scope="function"),
 ):
     """
-    Agrega un ítem a un pedido (solo si pertenece al usuario y está en DRAFT).
-    
-    - **order_id**: UUID del pedido.
-    - **product_id**: UUID del producto.
-    - **quantity**: Cantidad (> 0, RN-01).
-    - **unit_price**: Precio unitario (snapshot).
-    - **tax_rate**: Tasa de impuesto (snapshot).
-    - **user_id**: Extraído del JWT (en producción).
-    
-    Estados posibles:
-    - 200 OK: Ítem agregado, pedido actualizado.
-    - 400 Bad Request: Cantidad inválida (InvalidQuantityError).
-    - 403 Forbidden: Usuario no autorizado (UnauthorizedOrderAccessError).
-    - 404 Not Found: Pedido no existe (OrderNotFoundError).
-    - 409 Conflict: Pedido no está en DRAFT (AlreadyConfirmedOrderError).
-    - 422 Unprocessable Entity: Stock insuficiente (InsufficientStockError).
+    @brief Agrega o incrementa un ítem dentro de un pedido DRAFT propio (RF-08).
+
+    @param order_id Identificador UUID del pedido a modificar.
+    @param item_data Datos de línea (producto, cantidad, precio y tasa snapshot).
+    @param user_id Identificador UUID del cliente autenticado.
+    @param use_case Caso de uso transaccional de incorporación de ítems.
+
+    @return Representación OrderResponse del pedido actualizado.
+
+    @exception HTTPException 400 si la cantidad es inválida, 403 si no es propietario,
+                             404 si no existe el pedido, 409 si no está en DRAFT o 422
+                             por stock insuficiente.
     """
     try:
         result = use_case.execute(
@@ -284,7 +313,6 @@ def add_item_to_order(
             tax_rate=item_data.tax_rate,
             user_id=user_id,
         )
-        from app.orders.adapters.inbound.http.schemas import OrderResponse
         return OrderResponse(
             id=result.order.id,
             customer_id=result.order.customer_id,
@@ -305,27 +333,27 @@ def add_item_to_order(
     except InvalidQuantityError:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Quantity must be greater than zero"
+            detail="Quantity must be greater than zero",
         )
     except AlreadyConfirmedOrderError:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Cannot add items to a non-DRAFT order"
+            detail="Cannot add items to a non-DRAFT order",
         )
     except InsufficientStockError as e:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=str(e)
+            detail=str(e),
         )
     except OrderNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Order not found"
+            detail="Order not found",
         )
     except UnauthorizedOrderAccessError:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="User is not the owner of this order"
+            detail="User is not the owner of this order",
         )
 
 
@@ -336,19 +364,18 @@ def get_order(
     use_case: GetOrderUseCase = Depends(get_get_order_use_case),
 ):
     """
-    Consulta un pedido propio (RN-07).
-    
-    - **order_id**: UUID del pedido.
-    - **user_id**: Extraído del JWT (en producción).
-    
-    Estados posibles:
-    - 200 OK: Pedido encontrado.
-    - 403 Forbidden: Usuario no autorizado (UnauthorizedOrderAccessError).
-    - 404 Not Found: Pedido no existe (OrderNotFoundError).
+    @brief Consulta el detalle de un pedido verificando su propiedad (RF-09, RN-07).
+
+    @param order_id Identificador UUID del pedido solicitado.
+    @param user_id Identificador UUID del solicitante.
+    @param use_case Caso de uso de consulta individual.
+
+    @return Representación OrderResponse del pedido encontrado.
+
+    @exception HTTPException 403 si no es propietario o 404 si el pedido no existe.
     """
     try:
         result = use_case.execute(order_id=order_id, user_id=user_id)
-        from app.orders.adapters.inbound.http.schemas import OrderResponse
         return OrderResponse(
             id=result.order.id,
             customer_id=result.order.customer_id,
@@ -369,12 +396,12 @@ def get_order(
     except OrderNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Order not found"
+            detail="Order not found",
         )
     except UnauthorizedOrderAccessError:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="User is not the owner of this order"
+            detail="User is not the owner of this order",
         )
 
 
@@ -384,16 +411,14 @@ def list_orders(
     use_case: ListOrdersUseCase = Depends(get_list_orders_use_case),
 ):
     """
-    Lista todos los pedidos del cliente autenticado (RN-07).
-    
-    - **user_id**: Extraído del JWT (en producción).
-    
-    Estados posibles:
-    - 200 OK: Lista de pedidos (puede ser vacía).
-    - 401 Unauthorized: No autenticado (en producción con JWT real).
+    @brief Lista los pedidos pertenecientes al usuario autenticado (RF-09, RN-07).
+
+    @param user_id Identificador UUID del cliente solicitante.
+    @param use_case Caso de uso de listado por cliente.
+
+    @return Lista de OrderResponse asociados al cliente.
     """
     result = use_case.execute(user_id=user_id)
-    from app.orders.adapters.inbound.http.schemas import OrderResponse
     return [
         OrderResponse(
             id=order.id,
@@ -414,7 +439,3 @@ def list_orders(
         )
         for order in result.orders
     ]
-
-
-# Registrar router en la app
-app.include_router(router)

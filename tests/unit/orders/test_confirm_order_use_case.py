@@ -1,3 +1,14 @@
+# ============================================================
+"""
+@file tests/unit/orders/test_confirm_order_use_case.py
+@author Marco Girotto
+@brief Pruebas unitarias del caso de uso ConfirmOrderUseCase (RF-10, RNF-03).
+
+@see app/orders/application/use_cases.py
+@see specs/orders/spec.md
+"""
+# ============================================================
+
 from decimal import Decimal
 from uuid import uuid4
 import pytest
@@ -17,7 +28,16 @@ from app.orders.domain.exceptions import (
 )
 
 
+# ============================================================
+# Dobles en memoria y pruebas de confirmación de pedidos
+# ============================================================
+
+
 class MockOrderRepository:
+    """
+    @brief Doble en memoria de OrderRepository para pruebas de confirmación.
+    """
+
     def __init__(self):
         self.orders = {}
         self.saved_orders = []
@@ -30,6 +50,9 @@ class MockOrderRepository:
 
 
 class MockInventoryPort:
+    """
+    @brief Doble en memoria de InventoryPort para simular éxito o error de descuento.
+    """
     def __init__(self):
         self.deducted_items = []
         self.raise_error = None

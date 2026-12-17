@@ -17,31 +17,32 @@ jobs:
       postgres:
         image: postgres:17
         env:
-          POSTGRES_DB: stockflow_test
           POSTGRES_USER: stockflow_test
           POSTGRES_PASSWORD: test-only-password
+          POSTGRES_DB: stockflow_ci_migrate
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U stockflow_test -d stockflow_test"
+          --health-cmd "pg_isready -U stockflow_test -d stockflow_ci_migrate"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
     env:
-      DATABASE_URL: postgresql+psycopg2://stockflow_test:test-only-password@localhost:5432/stockflow_test
-      TEST_DATABASE_URL: postgresql+psycopg2://stockflow_test:test-only-password@localhost:5432/stockflow_test
-      JWT_SECRET_KEY: test-only-key-not-for-production
-      ADMIN_EMAIL: admin@example.test
-      ADMIN_PASSWORD: test-only-admin-password
+      DATABASE_URL: postgresql+psycopg://stockflow_test:test-only-password@localhost:5432/stockflow_ci_migrate
+      TEST_DATABASE_URL: postgresql+psycopg://stockflow_test:test-only-password@localhost:5432/stockflow_identity_test
+      TEST_DATABASE_ISOLATED: "1"
+      INVENTORY_TEST_URL: postgresql+psycopg://stockflow_test:test-only-password@localhost:5432/inventory_test
+      JWT_SECRET_KEY: ci-synthetic-jwt-secret-key-32b!
+      JWT_ALGORITHM: HS256
+      JWT_EXPIRE_MINUTES: "60"
+      ADMIN_EMAIL: ci.admin@example.com
+      ADMIN_PASSWORD: CiSyntheticAdminPass!123
     steps:
       - uses: actions/checkout@v4
-        with:
-          # Evita usar refs/pull/<n>/merge, que puede no existir temporalmente
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: "3.12"
 
       - name: Install dependencies
         run: |
@@ -49,10 +50,38 @@ jobs:
           python -m pip check
 
       - name: Check Python packages
-        run: python -m compileall -q app tests
+        run: python -m compileall -q app tests alembic
 
-      - name: Run migrations
-        run: alembic upgrade head
+      - name: Prepare isolated test databases
+        run: |
+          python -c "
+          import os
+          import uuid
+          import psycopg
+          from psycopg import sql
 
-      - name: Run tests
+          marker = uuid.uuid4().hex
+          dsn = 'postgresql://stockflow_test:test-only-password@localhost:5432/stockflow_ci_migrate'
+          with psycopg.connect(dsn, autocommit=True) as conn:
+              conn.execute('CREATE DATABASE stockflow_identity_test')
+              conn.execute('CREATE DATABASE inventory_test')
+          id_dsn = 'postgresql://stockflow_test:test-only-password@localhost:5432/stockflow_identity_test'
+          with psycopg.connect(id_dsn, autocommit=True) as conn:
+              conn.execute(
+                  sql.SQL('COMMENT ON DATABASE stockflow_identity_test IS {}').format(
+                      sql.Literal(f'stockflow-ephemeral-test:{marker}')
+                  )
+              )
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as env_file:
+              env_file.write(f'TEST_DATABASE_MARKER={marker}\n')
+          "
+
+      - name: Verify migrations and admin bootstrap
+        run: |
+          alembic heads
+          alembic upgrade head
+          alembic check
+          python -m app.identity.adapters.inbound.bootstrap_cli
+
+      - name: Run unit and integration tests
         run: python -m pytest -v

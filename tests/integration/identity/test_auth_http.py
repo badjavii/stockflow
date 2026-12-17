@@ -129,13 +129,24 @@ def http_app_and_client(
 
 
 def test_production_app_exposes_only_expected_routes_and_keeps_health() -> None:
-    """Verifica /health y rutas de Identity en create_app() y app.main:app sin rutas de prueba."""
+    """Verifica /health, rutas integradas de Identity/Inventory/Orders y ausencia de rutas simuladas."""
+    expected_paths = {
+        "/health",
+        "/auth/register",
+        "/auth/token",
+        "/products",
+        "/products/{product_id}",
+        "/orders/{order_id}/items",
+        "/orders/{order_id}/confirm",
+    }
     fresh_paths = set(create_app().openapi()["paths"].keys())
-    assert fresh_paths == {"/health", "/auth/register", "/auth/token"}
+    assert fresh_paths == expected_paths
 
     app_paths = set(production_app.openapi()["paths"].keys())
-    assert {"/health", "/auth/register", "/auth/token"} <= app_paths
+    assert expected_paths <= app_paths
     assert "/auth/me" not in app_paths
+    assert "/orders" not in app_paths
+    assert "/orders/{order_id}" not in app_paths
     assert not any(path.startswith("/_test") for path in app_paths)
 
     with TestClient(production_app) as client:

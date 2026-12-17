@@ -1,14 +1,33 @@
-"""Tests para GetOrderUseCase - Consultar pedido propio."""
-import pytest
-from uuid import uuid4, UUID
+# ============================================================
+"""
+@file tests/unit/orders/test_get_order_use_case.py
+@author Marco Girotto
+@brief Pruebas unitarias del caso de uso GetOrderUseCase (RF-09, RN-07).
+
+@see app/orders/application/use_cases.py
+@see specs/orders/spec.md
+"""
+# ============================================================
+
 from decimal import Decimal
+from uuid import UUID, uuid4
+
+import pytest
 
 from app.orders.domain.entities import Order, OrderItem, OrderStatus
 from app.orders.domain.exceptions import OrderNotFoundError, UnauthorizedOrderAccessError
 
 
+# ============================================================
+# Doble en memoria y pruebas de consulta individual
+# ============================================================
+
+
 class MockOrderRepo:
-    """Mock repository para pruebas."""
+    """
+    @brief Doble en memoria de OrderRepository para consulta por identificador.
+    """
+
     def __init__(self, orders_dict=None):
         self._orders = orders_dict or {}
 
@@ -17,7 +36,7 @@ class MockOrderRepo:
 
 
 def test_get_order_returns_order():
-    """Consultar pedido existente retorna el pedido."""
+    """@brief Consultar pedido existente del propietario devuelve la entidad esperada."""
     from app.orders.application.use_cases import GetOrderUseCase
 
     order_id = uuid4()
@@ -48,7 +67,7 @@ def test_get_order_returns_order():
 
 
 def test_get_order_not_found_raises_error():
-    """Consultar pedido inexistente lanza OrderNotFoundError."""
+    """@brief Consultar pedido inexistente lanza OrderNotFoundError."""
     from app.orders.application.use_cases import GetOrderUseCase
 
     order_id = uuid4()
@@ -62,7 +81,7 @@ def test_get_order_not_found_raises_error():
 
 
 def test_get_order_unauthorized_raises_error():
-    """Consultar pedido de otro usuario lanza UnauthorizedOrderAccessError."""
+    """@brief Consultar pedido ajeno lanza UnauthorizedOrderAccessError (RN-07)."""
     from app.orders.application.use_cases import GetOrderUseCase
 
     order_id = uuid4()

@@ -1,14 +1,29 @@
-"""Tests para ListOrdersUseCase - Listar pedidos propios."""
-import pytest
-from uuid import uuid4, UUID
-from decimal import Decimal
+# ============================================================
+"""
+@file tests/unit/orders/test_list_orders_use_case.py
+@author Marco Girotto
+@brief Pruebas unitarias del caso de uso ListOrdersUseCase (RF-09, RN-07).
 
-from app.orders.domain.entities import Order, OrderItem, OrderStatus
-from app.orders.domain.exceptions import UnauthorizedOrderAccessError
+@see app/orders/application/use_cases.py
+@see specs/orders/spec.md
+"""
+# ============================================================
+
+from uuid import UUID, uuid4
+
+from app.orders.domain.entities import Order, OrderStatus
+
+
+# ============================================================
+# Doble en memoria y pruebas de listado por cliente
+# ============================================================
 
 
 class MockOrderRepo:
-    """Mock repository para pruebas."""
+    """
+    @brief Doble en memoria de OrderRepository para listado por cliente.
+    """
+
     def __init__(self, orders_dict=None):
         self._orders = orders_dict or {}
 
@@ -20,13 +35,12 @@ class MockOrderRepo:
 
 
 def test_list_orders_returns_only_own_orders():
-    """Listar pedidos retorna solo los del usuario autenticado."""
+    """@brief Listar pedidos devuelve únicamente los del cliente autenticado."""
     from app.orders.application.use_cases import ListOrdersUseCase
 
     customer_id = uuid4()
     other_customer_id = uuid4()
 
-    # Pedidos del cliente
     order1 = Order(
         id=uuid4(),
         customer_id=customer_id,
@@ -39,7 +53,6 @@ def test_list_orders_returns_only_own_orders():
         status=OrderStatus.CONFIRMED,
         items=[],
     )
-    # Pedido de otro cliente
     order3 = Order(
         id=uuid4(),
         customer_id=other_customer_id,
@@ -47,11 +60,13 @@ def test_list_orders_returns_only_own_orders():
         items=[],
     )
 
-    repo = MockOrderRepo(orders_dict={
-        order1.id: order1,
-        order2.id: order2,
-        order3.id: order3,
-    })
+    repo = MockOrderRepo(
+        orders_dict={
+            order1.id: order1,
+            order2.id: order2,
+            order3.id: order3,
+        }
+    )
     use_case = ListOrdersUseCase(order_repo=repo)
 
     result = use_case.execute(user_id=customer_id)
@@ -61,7 +76,7 @@ def test_list_orders_returns_only_own_orders():
 
 
 def test_list_orders_empty_when_no_orders():
-    """Listar pedidos retorna lista vacía si no hay pedidos."""
+    """@brief Listar pedidos retorna colección vacía cuando el cliente no tiene pedidos."""
     from app.orders.application.use_cases import ListOrdersUseCase
 
     customer_id = uuid4()
@@ -75,7 +90,7 @@ def test_list_orders_empty_when_no_orders():
 
 
 def test_list_orders_preserves_order_statuses():
-    """Listar pedidos mantiene los estados de los pedidos."""
+    """@brief Listar pedidos conserva los estados DRAFT y CONFIRMED de los pedidos."""
     from app.orders.application.use_cases import ListOrdersUseCase
 
     customer_id = uuid4()
@@ -93,10 +108,12 @@ def test_list_orders_preserves_order_statuses():
         items=[],
     )
 
-    repo = MockOrderRepo(orders_dict={
-        order_draft.id: order_draft,
-        order_confirmed.id: order_confirmed,
-    })
+    repo = MockOrderRepo(
+        orders_dict={
+            order_draft.id: order_draft,
+            order_confirmed.id: order_confirmed,
+        }
+    )
     use_case = ListOrdersUseCase(order_repo=repo)
 
     result = use_case.execute(user_id=customer_id)

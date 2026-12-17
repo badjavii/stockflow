@@ -4,10 +4,11 @@
 @author Javier Otero
 @brief Entorno único de migraciones Alembic para StockFlow.
 
-@details Obtiene la URL de conexión desde DATABASE_URL y unifica los
-         metadatos de la Base compartida (Identity) y de OrdersBase mientras
-         se completa la unificación definitiva de modelos ORM de Orders.
+@details Obtiene la URL de conexión desde DATABASE_URL y utiliza la Base
+         declarativa compartida en app.infrastructure.database donde convergen
+         los modelos ORM de Identity, Orders e Inventory.
 
+@see app/infrastructure/database.py
 @see specs/identity/plan.md
 @see docs/architecture.md
 """
@@ -18,28 +19,22 @@ import os
 import sys
 
 from alembic import context
-from sqlalchemy import MetaData, engine_from_config, pool
+from sqlalchemy import engine_from_config, pool
 
 # Asegura que el paquete raíz app/ esté disponible en sys.path.
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 from app.identity.adapters.outbound.persistence.models import UserModel  # noqa: F401
-from app.infrastructure.database import Base as SharedBase
-from app.infrastructure.database import resolve_alembic_database_url
-from app.orders.adapters.outbound.persistence.models import Base as OrdersBase
+from app.infrastructure.database import Base, resolve_alembic_database_url
+from app.inventory.adapters.outbound.persistence.models import ProductModel  # noqa: F401
+from app.orders.adapters.outbound.persistence.models import OrderItemModel, OrderModel  # noqa: F401
 
 config = context.config
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
-# Combina los metadatos de la Base común y de Orders sin perder tablas ni FKs.
-target_metadata = MetaData()
-for table in SharedBase.metadata.tables.values():
-    table.to_metadata(target_metadata)
-for table in OrdersBase.metadata.tables.values():
-    if table.name not in target_metadata.tables:
-        table.to_metadata(target_metadata)
+target_metadata = Base.metadata
 
 
 def _resolve_database_url() -> str:

@@ -1,4 +1,14 @@
-"""Tests para el router de confirmación de pedidos (adaptador HTTP)."""
+# ============================================================
+"""
+@file tests/unit/orders/adapters/test_orders_router.py
+@author Marco Girotto, Gustavo Morales
+@brief Pruebas unitarias del router HTTP de Orders sobre aplicación de prueba aislada.
+
+@see app/orders/adapters/inbound/http/router.py
+@see specs/orders/spec.md
+"""
+# ============================================================
+
 import pytest
 from uuid import uuid4, UUID
 from decimal import Decimal
@@ -16,15 +26,27 @@ from app.orders.domain.exceptions import (
     InvalidQuantityError,
 )
 
-from app.main import app
+from fastapi import FastAPI
+from app.orders.adapters.inbound.http import router as orders_http
 from app.orders.adapters.inbound.http.router import (
     set_order_repo_for_testing,
     set_inventory_port_for_testing,
 )
 
 
+# Las rutas con dobles pertenecen únicamente a esta aplicación de prueba.
+app = FastAPI()
+app.include_router(orders_http.router)
+app.include_router(orders_http.items_router)
+app.dependency_overrides[orders_http.customer_id] = lambda: orders_http.get_current_user_id()
+app.dependency_overrides[orders_http.confirmation_use_case] = orders_http.get_confirm_order_use_case
+app.dependency_overrides[orders_http.item_use_case] = orders_http.get_add_item_use_case
+
+
 class MockOrderRepo:
-    """Mock repository para pruebas."""
+    """
+    @brief Doble en memoria de OrderRepository para pruebas HTTP aisladas.
+    """
     def __init__(self, orders_dict=None):
         self._orders = orders_dict or {}
         self.saved_orders = []
@@ -41,7 +63,9 @@ class MockOrderRepo:
 
 
 class MockInventoryPort:
-    """Mock puerto de inventario para pruebas."""
+    """
+    @brief Doble en memoria de InventoryPort para pruebas HTTP aisladas.
+    """
     def __init__(self):
         self.deducted_items = []
         self.raise_error = None

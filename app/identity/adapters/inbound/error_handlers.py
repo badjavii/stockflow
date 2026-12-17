@@ -98,6 +98,25 @@ _UNAUTHORIZED_ERRORS = (
 ## @brief Respuesta genérica ante fallos inesperados de infraestructura.
 _INTERNAL_ERROR_DETAIL = {"detail": "Error interno del servidor."}
 
+## @brief Métodos HTTP estándar permitidos en diagnósticos sanitizados.
+_SAFE_HTTP_METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"})
+
+
+def _resolve_safe_operation(scope: Scope) -> tuple[str, str]:
+    """
+    @brief Obtiene método y plantilla de ruta sin registrar rutas crudas del cliente.
+
+    @param scope Diccionario ASGI de la petición HTTP.
+
+    @return Tupla (método_seguro, plantilla_de_ruta_o_marcador).
+    """
+    method = scope.get("method")
+    safe_method = str(method) if method in _SAFE_HTTP_METHODS else "HTTP"
+    route = scope.get("route")
+    route_template = getattr(route, "path", None) or getattr(route, "name", None)
+    safe_route = str(route_template) if route_template else "<unmatched>"
+    return safe_method, safe_route
+
 
 class SanitizedServerError(RuntimeError):
     """
@@ -126,13 +145,12 @@ class SanitizedExceptionMiddleware:
             await self._app(scope, receive, send)
         except Exception as exc:
             exc_type = type(exc).__name__
-            method = scope.get("method", "HTTP")
-            path = scope.get("path", "")
+            safe_method, safe_route = _resolve_safe_operation(scope)
             _logger.error(
                 "Error inesperado de infraestructura (%s) en %s %s",
                 exc_type,
-                method,
-                path,
+                safe_method,
+                safe_route,
             )
             raise SanitizedServerError(
                 f"Error inesperado de infraestructura ({exc_type})."

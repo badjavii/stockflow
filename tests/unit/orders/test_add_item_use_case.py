@@ -1,4 +1,14 @@
-"""Tests para AddItemToOrderUseCase - Agregar ítems a pedidos."""
+# ============================================================
+"""
+@file tests/unit/orders/test_add_item_use_case.py
+@author Marco Girotto
+@brief Pruebas unitarias del caso de uso AddItemToOrderUseCase (RF-08).
+
+@see app/orders/application/use_cases.py
+@see specs/orders/spec.md
+"""
+# ============================================================
+
 import pytest
 from uuid import uuid4, UUID
 from decimal import Decimal
@@ -12,8 +22,15 @@ from app.orders.domain.exceptions import (
 )
 
 
+# ============================================================
+# Dobles en memoria y pruebas de incorporación de ítems
+# ============================================================
+
+
 class MockOrderRepo:
-    """Mock repository para pruebas."""
+    """
+    @brief Doble en memoria de OrderRepository para pruebas de adición de ítems.
+    """
     def __init__(self, orders_dict=None):
         self._orders = orders_dict or {}
         self.saved_orders = []
@@ -27,7 +44,9 @@ class MockOrderRepo:
 
 
 class MockInventoryPort:
-    """Mock puerto de inventario."""
+    """
+    @brief Doble en memoria de InventoryPort para verificación de disponibilidad.
+    """
     def __init__(self):
         self.check_result = True
         self.raise_error = None

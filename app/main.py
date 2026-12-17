@@ -5,8 +5,12 @@
 @brief Punto de entrada HTTP centralizado de StockFlow.
 
 @details Construye la aplicación FastAPI, conserva el endpoint /health,
-         registra los manejadores globales de errores y los enrutadores de
-         los módulos y libera el Engine SQLAlchemy compartido durante el cierre.
+         registra los manejadores globales de errores sanitizados y compone
+         los enrutadores de Identity, Inventory y escrituras autenticadas de
+         Orders, liberando el Engine SQLAlchemy compartido durante el cierre.
+
+@note Las rutas de Orders basadas en identidades fijas o repositorios simulados
+      no se publican aquí hasta completar su integración funcional posterior.
 
 @see specs/identity/plan.md
 @see docs/architecture.md
@@ -21,6 +25,8 @@ from fastapi import FastAPI
 
 from app.identity.adapters.inbound.error_handlers import register_identity_error_handlers
 from app.identity.adapters.inbound.router import router as identity_router
+from app.inventory.adapters.inbound.http.router import router as products_router
+from app.orders.adapters.inbound.http.router import items_router
 
 
 @asynccontextmanager
@@ -38,9 +44,9 @@ async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     """
-    @brief Crea y configura una instancia FastAPI de StockFlow lista para servir HTTP.
+    @brief Crea y configura una instancia FastAPI unificada de StockFlow.
 
-    @return Instancia FastAPI con /health, manejadores de error y routers registrados.
+    @return Instancia FastAPI con /health, manejadores sanitizados y routers activos.
     """
     application = FastAPI(title="StockFlow", lifespan=_lifespan)
     register_identity_error_handlers(application)
@@ -51,6 +57,8 @@ def create_app() -> FastAPI:
         return {"status": "ok"}
 
     application.include_router(identity_router)
+    application.include_router(products_router)
+    application.include_router(items_router)
     return application
 
 

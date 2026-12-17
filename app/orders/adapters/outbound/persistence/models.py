@@ -1,19 +1,40 @@
-"""Modelos SQLAlchemy para persistencia de pedidos."""
-from decimal import Decimal
+# ============================================================
+"""
+@file app/orders/adapters/outbound/persistence/models.py
+@author Marco Girotto, Gustavo Morales
+@brief Modelos ORM SQLAlchemy para persistencia de pedidos y líneas.
+
+@details Define las tablas orders y order_items sobre la Base declarativa
+         compartida de app.infrastructure.database, conservando los
+         atributos, claves foráneas e índices existentes.
+
+@see specs/orders/spec.md
+@see alembic/versions/508bfd71d702_create_orders_tables.py
+"""
+# ============================================================
+
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import ForeignKey, String, DateTime, Numeric, Integer
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, Numeric, String
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.identity.adapters.outbound.persistence.models import UserModel
+from app.infrastructure.database import Base
 
 
-class Base(DeclarativeBase):
-    pass
+# ============================================================
+# Modelos ORM de Orders
+# ============================================================
 
 
 class OrderModel(Base):
-    """Modelo SQLAlchemy para la tabla orders."""
+    """
+    @brief Modelo SQLAlchemy para la tabla PostgreSQL orders (RF-07 a RF-10).
+    """
+
     __tablename__ = "orders"
 
     id: Mapped[UUID] = mapped_column(
@@ -23,7 +44,7 @@ class OrderModel(Base):
     )
     customer_id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("users.id"),
+        ForeignKey(UserModel.id),
         nullable=False,
     )
     status: Mapped[str] = mapped_column(
@@ -43,7 +64,6 @@ class OrderModel(Base):
         onupdate=datetime.utcnow,
     )
 
-    # Relación con items
     items: Mapped[list["OrderItemModel"]] = relationship(
         "OrderItemModel",
         back_populates="order",
@@ -52,7 +72,10 @@ class OrderModel(Base):
 
 
 class OrderItemModel(Base):
-    """Modelo SQLAlchemy para la tabla order_items."""
+    """
+    @brief Modelo SQLAlchemy para la tabla PostgreSQL order_items (RF-08, RN-06).
+    """
+
     __tablename__ = "order_items"
 
     id: Mapped[UUID] = mapped_column(
@@ -82,13 +105,11 @@ class OrderItemModel(Base):
         nullable=False,
     )
 
-    # Relación inversa
     order: Mapped["OrderModel"] = relationship(
         "OrderModel",
         back_populates="items",
     )
 
 
-# Explicit Index for OrderItemModel to match migration index 'ix_order_items_order_id'
-from sqlalchemy import Index
+## @brief Índice explícito sobre order_id consistente con la migración 508bfd71d702.
 Index("ix_order_items_order_id", OrderItemModel.order_id)

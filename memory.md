@@ -28,35 +28,26 @@ develop concentra la integración y main se reserva para la entrega estable. Las
 
 ## Siguiente etapa
 
-Cada integrante analiza los requisitos de su módulo, elabora y revisa su especificación, define el plan y las tareas, e implementa mediante TDD. Coordinar en el equipo los contratos concretos, las sesiones de persistencia y los cambios en infraestructura compartida. El avance de cada módulo se mantiene en su tasks.md.
+Completar la auditoría e integración de `javier/identity` hacia `develop` y abordar posteriormente la etapa de integración funcional entre módulos:
+
+1. Sustituir los verificadores de identidad provisionales y factorías `Engine` locales de Inventory (`T-INV-14`) y `items.py` por `get_current_user`, `require_admin`, `require_customer` y la infraestructura SQLAlchemy compartida.
+2. Habilitar las rutas `POST /orders`, `GET /orders` y `GET /orders/{order_id}` con repositorio real, `InventoryAdapter`, identidad autenticada y soporte para consulta administrativa global (`RF-09`) separada de operaciones exclusivas de cliente (`RN-ID-07`).
+3. Resolver los hallazgos funcionales detectados durante la integración estructural: toma de precios autoritativos desde `products` en `POST /orders/{order_id}/items`, validación de cantidad acumulada al incrementar ítems existentes, clave foránea `order_items.product_id -> products.id`, unificación de marcas temporales UTC conscientes de zona horaria y estandarización del manejo sanitizado de errores HTTP en todos los módulos.
 
 ### Avance por módulo
-- **Orders (Marco Girotto)**: Documentos SDD completados. Implementación del módulo con adaptadores simulados, según la evidencia aportada por Marco:
-  - **Dominio**: T-ORD-01 (cálculo total con snapshots, RN-06), T-ORD-02 (transiciones confirmación, RN-02, RN-05) → 8 tests PASSED.
-  - **Aplicación**: T-ORD-03 (rollback stock insuficiente, RN-03), T-ORD-04 (confirmación exitosa, RN-04), T-ORD-08 (crear pedido), T-ORD-09 (agregar ítem con snapshot), T-ORD-10 (consultar pedido), T-ORD-11 (listar pedidos) → 22 tests PASSED.
-  - **Persistencia**: T-ORD-06 (modelos + mapper UUID PK/FK), T-ORD-07 (repositorio SQLAlchemy) → 26 tests PASSED.
-  - **Fake Inventory**: T-ORD-08 (InMemoryStock) → 7 tests PASSED, compensación todo-o-nada.
-  - **HTTP**: T-ORD-05/T-ORD-12 (router FastAPI: confirmación + CRUD completo) → 19 tests PASSED, mapeo excepciones → códigos HTTP.
-  - **Suite total**: 83/83 tests PASSED (1 bootstrap + 12 dominio + 22 aplicación + 26 persistencia + 7 fake + 19 HTTP).
-  - **`tasks.md`**: T-ORD-01 a T-ORD-12 marcados como completados.
-- **Identity (Javier Otero)**: Especificación publicada en su rama; plan en revisión local.
-- **Inventory (Gustavo Morales)**: Pendiente de especificación.
+- **Identity & Access (Javier Otero)**: `T-ID-01` a `T-ID-05` completadas y auditadas; 172 pruebas unitarias y 31 pruebas de integración sobre PostgreSQL 17 verificadas (incluyendo sanitización global de excepciones inesperadas y registros sin rutas crudas de cliente).
+- **Inventory (Gustavo Morales)**: `T-INV-01` a `T-INV-13` completadas (13/14); 24 pruebas unitarias y 16 pruebas de integración verificadas (incluyendo HTTP 500 genérico y rollback ante fallo de commit sin debilitar pruebas de persistencia). Pendiente `T-INV-14` (conexión real con dependencias de Identity e infraestructura compartida).
+- **Orders (Marco Girotto / integración Gustavo Morales)**: 82 pruebas unitarias verificadas tras refactorización documental Doxygen manteniendo autorías originales. `items_router` (`POST /orders/{order_id}/items`, `POST /orders/{order_id}/confirm`) integrado en `app/main.py` con persistencia y bloqueo pesimista; rutas simuladas `POST /orders`, `GET /orders` y `GET /orders/{order_id}` excluidas temporalmente de `app/main.py`.
 
 ## Última verificación
 
-Marco reporta **83/83 tests PASSED** en su entorno. El PR #5 se integró en develop como base de integración; CI falló en checkout antes de ejecutar dependencias, migraciones y pruebas. No se acredita una ejecución independiente. Endpoints implementados:
-- ✅ POST /orders (crear en DRAFT)
-- ✅ POST /orders/{id}/items (agregar ítem con snapshot RN-01, validación cantidad>0)
-- ✅ GET /orders/{id} (consultar propio RN-07)
-- ✅ GET /orders (listar propios RN-07)
-- ✅ POST /orders/{id}/confirm (confirmar todo-o-nada con compensación)
+Durante la integración estructural sobre `javier/identity` (merge en curso con `origin/develop`) se consolidaron `alembic/env.py`, `app/main.py`, la `Base` declarativa compartida (`app/infrastructure/database.py`), la revisión de unión Alembic `265d677ad43e` (`(b21ee5d4c351, 4cc759ef12bc)`), la sanitización global de excepciones inesperadas y diagnósticos sin rutas crudas en `SanitizedExceptionMiddleware`, y la generación dinámica de `TEST_DATABASE_MARKER` en `.github/workflows/tests.yml`.
 
-Pendientes:
-- ⚠️ Adaptador real de Inventory (coordinación con Gustavo Morales).
-- ✅ Migración Alembic generada (`alembic/versions/508bfd71d702_create_orders_tables.py`), revisada y aplicada. La cadena de migraciones está completa: `000000000000` → `508bfd71d702` → head.
-- ⚠️ Integración JWT con módulo Identity (`get_current_user_id` hardcodeado).
-- ⚠️ Arranque Docker Compose no verificado localmente.
-- ✅ `alembic check` pasa sin errores — modelo `UserModel` mínimo creado en Identity y metadata combinada en `env.py`.
-- ⚠️ Migración placeholder `users` y modelo `UserModel` temporal - reemplazar/coordinar con Identity (Javier Otero).
+Verificaciones ejecutadas sobre la base de código consolidada:
+- ✅ `.venv/bin/python -m compileall -q app tests alembic` (código de salida `0`), validez YAML y sintaxis Python de `.github/workflows/tests.yml`, y ausencia de conflictos Git pendientes (`git ls-files -u` vacío y `git diff --check` limpio).
+- ✅ Alembic sobre PostgreSQL 17 aislado (`stockflow_ci_migrate`): `alembic heads` (`265d677ad43e (head)`), `alembic upgrade head` y `alembic check` (`No new upgrade operations detected.`), conservando las operaciones de las migraciones originales.
+- ✅ Suite completa contra PostgreSQL 17 temporal y aislado: `326 passed, 11 warnings, 19 subtests passed in 11.22s` (`31 passed` en `tests/integration/identity/`, `16 passed` en `tests/integration/inventory/`, más unitarias y salud HTTP).
+- ✅ Pruebas unitarias tras cierre (`tests/unit/`): `278 passed, 7 warnings, 19 subtests passed in 2.56s`; suite sin PostgreSQL externo: `279 passed, 47 skipped, 7 warnings, 19 subtests passed in 2.70s`.
+- ⚠️ Ejecución de `.github/workflows/tests.yml` en GitHub Actions pendiente hasta publicar los cambios integrados.
 
 Actualizar esta memoria al integrar hitos, sin duplicar el seguimiento de tareas.

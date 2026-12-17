@@ -11,11 +11,19 @@
 # ============================================================
 
 import json
+import logging
 
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from pydantic import SecretStr
 import pytest
 
-from app.identity.adapters.inbound.error_handlers import _translate_identity_error
+from app.identity.adapters.inbound.error_handlers import (
+    SanitizedExceptionMiddleware,
+    SanitizedServerError,
+    _translate_identity_error,
+    register_identity_error_handlers,
+)
 from app.identity.adapters.inbound.schemas import RegisterRequest
 from app.identity.domain.exceptions import (
     EmailAlreadyExistsError,
@@ -133,3 +141,90 @@ def test_error_handler_uses_fixed_public_messages_not_raw_exception_text(
     assert resp.status_code == expected_status
     payload = json.loads(resp.body.decode("utf-8"))
     assert internal_secret not in payload["detail"]
+
+
+def test_sanitized_middleware_applies_globally_across_all_module_routes(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """SanitizedExceptionMiddleware sanitiza errores inesperados en rutas de todos los módulos."""
+    mini_app = FastAPI()
+    register_identity_error_handlers(mini_app)
+    secret_dsn = "postgresql+psycopg://user:UltraSecretPass!99@db:5432/stockflow"
+
+    @mini_app.post("/auth/probe")
+    def _auth_probe() -> None:
+        raise RuntimeError(f"boom auth {secret_dsn}")
+
+    @mini_app.get("/products/{product_id}")
+    def _product_probe(product_id: str) -> None:
+        raise RuntimeError(f"boom product {secret_dsn} {product_id}")
+
+    @mini_app.post("/orders/{order_id}/confirm")
+    def _order_probe(order_id: str) -> None:
+        raise RuntimeError(f"boom order {secret_dsn} {order_id}")
+
+    caplog.set_level(logging.ERROR)
+    with TestClient(mini_app, raise_server_exceptions=False) as client:
+        responses = [
+            client.post("/auth/probe"),
+            client.get("/products/CLIENT_PRODUCT_REF_111"),
+            client.post("/orders/CLIENT_ORDER_REF_222/confirm"),
+        ]
+    for resp in responses:
+        assert resp.status_code == 500
+        assert resp.json() == {"detail": "Error interno del servidor."}
+        assert secret_dsn not in resp.text
+
+    with TestClient(mini_app, raise_server_exceptions=True) as strict_client:
+        for method_call in (
+            lambda: strict_client.post("/auth/probe"),
+            lambda: strict_client.get("/products/CLIENT_PRODUCT_REF_111"),
+            lambda: strict_client.post("/orders/CLIENT_ORDER_REF_222/confirm"),
+        ):
+            with pytest.raises(SanitizedServerError) as exc_info:
+                method_call()
+            assert exc_info.value.__cause__ is None
+            assert secret_dsn not in str(exc_info.value)
+
+
+def test_sanitized_middleware_logs_route_template_never_raw_client_path(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Los logs del middleware usan la plantilla de ruta o marcador fijo, nunca la ruta cruda cliente."""
+    mini_app = FastAPI()
+    register_identity_error_handlers(mini_app)
+
+    @mini_app.post("/orders/{item_ref}/confirm")
+    def _order_confirm(item_ref: str) -> None:
+        raise RuntimeError("unexpected db failure")
+
+    caplog.set_level(logging.ERROR)
+    with TestClient(mini_app, raise_server_exceptions=False) as client:
+        resp = client.post("/orders/CLIENT_RAW_PATH_TOKEN_999/confirm")
+    assert resp.status_code == 500
+    assert "/orders/{item_ref}/confirm" in caplog.text
+    assert "CLIENT_RAW_PATH_TOKEN_999" not in caplog.text
+
+    caplog.clear()
+
+    async def _unrouted_boom(_scope, _receive, _send) -> None:
+        raise RuntimeError("boom before route match")
+
+    middleware = SanitizedExceptionMiddleware(_unrouted_boom)
+    import asyncio
+
+    with pytest.raises(SanitizedServerError):
+        asyncio.run(
+            middleware(
+                {
+                    "type": "http",
+                    "method": "CUSTOM_INJECTED_METHOD",
+                    "path": "/unknown/CLIENT_UNMATCHED_SECRET_888",
+                },
+                None,  # type: ignore[arg-type]
+                None,  # type: ignore[arg-type]
+            )
+        )
+    assert "<unmatched>" in caplog.text
+    assert "CLIENT_UNMATCHED_SECRET_888" not in caplog.text
+    assert "CUSTOM_INJECTED_METHOD" not in caplog.text

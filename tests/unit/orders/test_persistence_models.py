@@ -1,4 +1,14 @@
-"""Tests para modelos SQLAlchemy de persistencia."""
+# ============================================================
+"""
+@file tests/unit/orders/test_persistence_models.py
+@author Marco Girotto
+@brief Pruebas unitarias de OrderModel, OrderItemModel y OrderMapper.
+
+@see app/orders/adapters/outbound/persistence/models.py
+@see app/orders/adapters/outbound/persistence/mapper.py
+"""
+# ============================================================
+
 import pytest
 from decimal import Decimal
 from uuid import uuid4, UUID
@@ -8,7 +18,15 @@ from app.orders.adapters.outbound.persistence.models import OrderModel, OrderIte
 from app.orders.domain.entities import Order, OrderItem, OrderStatus
 
 
+# ============================================================
+# Pruebas de definición ORM y relaciones
+# ============================================================
+
+
 class TestOrderModel:
+    """
+    @brief Pruebas de columnas y tipos del modelo ORM OrderModel.
+    """
     def test_order_model_has_uuid_pk(self) -> None:
         """OrderModel debe tener UUID como primary key."""
         order_id = uuid4()
@@ -55,6 +73,9 @@ class TestOrderModel:
 
 
 class TestOrderItemModel:
+    """
+    @brief Pruebas de columnas y tipos del modelo ORM OrderItemModel.
+    """
     def test_order_item_model_has_uuid_pk(self) -> None:
         """OrderItemModel debe tener UUID como primary key."""
         item_id = uuid4()
@@ -113,6 +134,9 @@ class TestOrderItemModel:
 
 
 class TestModelsRelationship:
+    """
+    @brief Pruebas de relación ORM entre OrderModel y OrderItemModel.
+    """
     def test_order_model_has_items_relationship(self) -> None:
         """OrderModel debe tener relación con OrderItemModel."""
         order_id = uuid4()
@@ -133,8 +157,15 @@ class TestModelsRelationship:
         assert hasattr(order_model, 'items')
 
 
+# ============================================================
+# Pruebas del mapeador OrderMapper
+# ============================================================
+
+
 class TestDomainToModelMapper:
-    """Tests para el mapper dominio ↔ SQLAlchemy."""
+    """
+    @brief Pruebas de conversión bidireccional entre dominio y SQLAlchemy.
+    """
 
     def test_order_to_model_preserves_id(self) -> None:
         """El mapper debe preservar el UUID del pedido."""
