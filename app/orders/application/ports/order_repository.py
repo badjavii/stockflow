@@ -52,3 +52,12 @@ class OrderRepository(ABC):
         @return Lista de entidades Order asociadas al cliente.
         """
         ...
+
+    @abstractmethod
+    def list_all(self) -> List[Order]:
+        """
+        @brief Lista todos los pedidos registrados en el sistema para consulta ADMIN (RF-09).
+
+        @return Lista completa de entidades Order persistidas.
+        """
+        ...

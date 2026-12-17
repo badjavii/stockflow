@@ -1,20 +1,29 @@
 # ============================================================
 """
 @file app/orders/adapters/outbound/persistence/mapper.py
-@author Marco Girotto
+@author Marco Girotto, Javier Otero
 @brief Mapeador bidireccional entre entidades Order/OrderItem y modelos ORM.
 
 @details Traduce agregados de dominio hacia OrderModel/OrderItemModel y
-         reconstruye entidades de dominio desde filas SQLAlchemy sin
-         ejecutar cálculos de totales ni reglas de stock.
+         reconstruye entidades de dominio desde filas SQLAlchemy normalizando
+         fechas a UTC sin ejecutar cálculos de totales ni reglas de stock.
 
 @see app/orders/domain/entities.py
 @see app/orders/adapters/outbound/persistence/models.py
 """
 # ============================================================
 
+from datetime import datetime, timezone
+
 from app.orders.adapters.outbound.persistence.models import OrderItemModel, OrderModel
 from app.orders.domain.entities import Order, OrderItem, OrderStatus
+
+
+def _to_utc(value: datetime) -> datetime:
+    """@brief Normaliza una fecha persistida o de dominio a UTC consciente."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
 
 
 class OrderMapper:
@@ -34,8 +43,8 @@ class OrderMapper:
             id=domain_order.id,
             customer_id=domain_order.customer_id,
             status=domain_order.status.value,
-            created_at=domain_order.created_at,
-            updated_at=domain_order.updated_at,
+            created_at=_to_utc(domain_order.created_at),
+            updated_at=_to_utc(domain_order.updated_at),
         )
 
         for item in domain_order.items:
@@ -57,7 +66,7 @@ class OrderMapper:
         @brief Reconstruye una entidad Order de dominio a partir de un OrderModel.
 
         @param model Instancia OrderModel recuperada de SQLAlchemy.
-        @return Entidad Order con sus líneas mapeadas y estado OrderStatus.
+        @return Entidad Order con sus líneas mapeadas, estado OrderStatus y fechas UTC.
         """
         items = [
             OrderItem(
@@ -75,6 +84,6 @@ class OrderMapper:
             customer_id=model.customer_id,
             status=OrderStatus(model.status),
             items=items,
-            created_at=model.created_at,
-            updated_at=model.updated_at,
+            created_at=_to_utc(model.created_at),
+            updated_at=_to_utc(model.updated_at),
         )

@@ -100,3 +100,23 @@ def test_get_order_unauthorized_raises_error():
 
     with pytest.raises(UnauthorizedOrderAccessError):
         use_case.execute(order_id=order_id, user_id=other_user_id)
+
+
+def test_get_order_allows_admin_for_any_customer_order():
+    """@brief ADMIN puede consultar cualquier pedido del sistema sin ser propietario (RF-09)."""
+    from app.orders.application.use_cases import GetOrderUseCase
+
+    order_id = uuid4()
+    customer_id = uuid4()
+    admin_id = uuid4()
+    order = Order(
+        id=order_id,
+        customer_id=customer_id,
+        status=OrderStatus.DRAFT,
+        items=[],
+    )
+    repo = MockOrderRepo(orders_dict={order_id: order})
+    use_case = GetOrderUseCase(order_repo=repo)
+
+    result = use_case.execute(order_id=order_id, user_id=admin_id, is_admin=True)
+    assert result.order.id == order_id

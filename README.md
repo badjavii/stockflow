@@ -51,7 +51,10 @@ stockflow/
 │   ├── identity/
 │   ├── inventory/
 │   ├── orders/
+│   ├── integration/
 │   └── templates/
+├── alembic/
+├── alembic.ini
 ├── docs/
 │   ├── architecture.md
 │   ├── conventions.md
@@ -84,32 +87,63 @@ Requisitos: Python 3.12 para desarrollo local, Docker y Docker Compose.
 ```bash
 git clone https://github.com/badjavii/stockflow.git
 cd stockflow
-git switch develop
 cp .env.example .env
 ```
 
-Completar .env con una contraseña de PostgreSQL, el DATABASE_URL correspondiente (host db dentro de Compose), JWT_SECRET_KEY, ADMIN_EMAIL y ADMIN_PASSWORD. Usar contraseñas únicas; generar secretos localmente, por ejemplo con openssl rand -hex 32. Si la contraseña contiene caracteres reservados, codificarla en DATABASE_URL. No subir .env.
+Completar `.env` con las variables requeridas:
+
+- `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`: credenciales de PostgreSQL 17.
+- `DATABASE_URL`: cadena PostgreSQL (ej. `postgresql+psycopg://stockflow:<password>@db:5432/stockflow` dentro de Compose).
+- `JWT_SECRET_KEY`: secreto `HS256` de al menos 32 bytes (ej. `openssl rand -hex 32`).
+- `JWT_ALGORITHM=HS256` y `JWT_EXPIRE_MINUTES=60`.
+- `ADMIN_EMAIL` y `ADMIN_PASSWORD` (entre 15 y 128 caracteres, sin ser solo espacios).
+- `API_PORT=8000`.
+
+Nunca subir `.env` ni versionar secretos reales.
 
 ```bash
 docker compose up --build -d
 docker compose ps
 curl http://127.0.0.1:8000/health
-docker compose exec api python -m pytest -v
+docker compose exec api python -m pytest tests/unit/ -v
 docker compose down
 ```
 
-La documentación OpenAPI estará en http://127.0.0.1:8000/docs una vez iniciado el servicio. PostgreSQL se conserva en un volumen nombrado; no ejecutar down -v salvo que se quiera eliminar sus datos. El endpoint /health solo comprueba la respuesta HTTP.
+El servicio `api` espera automáticamente a PostgreSQL 17 (`wait_for_db`), aplica las migraciones (`alembic upgrade head`), ejecuta de forma idempotente el bootstrap del usuario `ADMIN` (`app.identity.adapters.inbound.bootstrap_cli`) y arranca FastAPI/Uvicorn sin depender de montajes del código fuente del host ni servicios externos. La documentación interactiva Swagger UI queda disponible en `http://127.0.0.1:8000/docs` una vez iniciado el servicio. PostgreSQL se conserva en el volumen `postgres_data`; no ejecutar `down -v` salvo que se desee reiniciar la base de datos.
 
-Para desarrollar fuera de Docker:
+### Desarrollo y pruebas locales (Python 3.12)
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-python -m pytest -v
-python -m uvicorn app.main:app --reload
+python -m pytest tests/unit/ -v
 ```
 
-La configuración inicial incluye dependencias, contenedores, paquetes y una prueba de arranque. Los casos de uso, sesiones, migraciones, OAuth2/JWT, perfiles y ADMIN inicial se incorporarán por módulo. Los comandos de Docker y pruebas requieren verificación en un entorno real; no se afirma que hayan sido ejecutados durante la inicialización.
+Para ejecutar las pruebas de integración contra una instancia temporal y aislada de PostgreSQL 17 (con las bases separadas `stockflow_identity_test` marcada mediante `TEST_DATABASE_MARKER` e `inventory_test`):
+
+```bash
+TEST_DATABASE_URL="postgresql+psycopg://user:pass@127.0.0.1:5432/stockflow_identity_test" \
+TEST_DATABASE_ISOLATED=1 \
+TEST_DATABASE_MARKER="<marcador-unico>" \
+INVENTORY_TEST_URL="postgresql+psycopg://user:pass@127.0.0.1:5432/inventory_test" \
+python -m pytest -v
+```
+
+## Endpoints de la API
+
+| Método y ruta | Perfil autorizado | Descripción |
+| --- | --- | --- |
+| `GET /health` | Público | Comprueba que el proceso HTTP responde (`{"status": "ok"}`). |
+| `POST /auth/register` | Público | Registra un cliente (`CUSTOMER`) con correo único y contraseña de 15–128 caracteres. |
+| `POST /auth/token` | Público | Autentica credenciales OAuth2 (`username` = correo) y emite JWT `HS256`. |
+| `POST /products` | `ADMIN` | Crea un producto con nombre no vacío, precio decimal positivo (`Numeric(12, 2)`) y stock `>= 0`. |
+| `GET /products` | `ADMIN`, `CUSTOMER` | Lista los productos del catálogo y su stock vigente. |
+| `GET /products/{product_id}` | `ADMIN`, `CUSTOMER` | Consulta el detalle y stock de un producto por UUID. |
+| `POST /orders` | `CUSTOMER` | Crea un pedido propio en estado `DRAFT` (`total: "0.00"`). |
+| `GET /orders` | `CUSTOMER` (propios) / `ADMIN` (todos) | Lista pedidos con sus líneas y `total` calculado según `RN-06`. |
+| `GET /orders/{order_id}` | `CUSTOMER` (propio) / `ADMIN` (cualquiera) | Consulta el detalle de un pedido (`403` ante pedido ajeno para `CUSTOMER`). |
+| `POST /orders/{order_id}/items` | `CUSTOMER` (propio) | Agrega un producto por `product_id` y `quantity` con precio autoritativo del catálogo. |
+| `POST /orders/{order_id}/confirm` | `CUSTOMER` (propio) | Confirma el pedido en `DRAFT` y descuenta el inventario de forma atómica. |
 
 Entrega: 16 de diciembre de 2026, 11:59 p. m. Consultar [LICENSE](LICENSE).

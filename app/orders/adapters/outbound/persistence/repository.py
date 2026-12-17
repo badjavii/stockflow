@@ -17,7 +17,7 @@
 from typing import List, Optional
 from uuid import UUID
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.orders.adapters.outbound.persistence.mapper import OrderMapper
 from app.orders.adapters.outbound.persistence.models import OrderModel
@@ -69,7 +69,23 @@ class SqlAlchemyOrderRepository(OrderRepository):
         """
         models = (
             self.session.query(OrderModel)
+            .options(joinedload(OrderModel.items))
             .filter(OrderModel.customer_id == customer_id)
+            .order_by(OrderModel.created_at.desc(), OrderModel.id.asc())
+            .all()
+        )
+        return [OrderMapper.to_domain(model) for model in models]
+
+    def list_all(self) -> List[Order]:
+        """
+        @brief Consulta todos los pedidos del sistema para acceso administrativo (RF-09).
+
+        @return Lista de entidades Order ordenadas por fecha de creación descendente.
+        """
+        models = (
+            self.session.query(OrderModel)
+            .options(joinedload(OrderModel.items))
+            .order_by(OrderModel.created_at.desc(), OrderModel.id.asc())
             .all()
         )
         return [OrderMapper.to_domain(model) for model in models]

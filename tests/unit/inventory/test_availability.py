@@ -31,7 +31,7 @@ class AvailabilityTests(TestCase):
     """
 
     def setUp(self):
-        self.reader = Mock(spec_set=["get_stock"])
+        self.reader = Mock(spec_set=["get_stock", "get_price"])
         self.service = AvailabilityService(self.reader)
         self.product = uuid4()
 
@@ -56,8 +56,16 @@ class AvailabilityTests(TestCase):
         use_case = AddItemToOrderUseCase(repo, self.service)
         for quantity in (0, -1):
             with self.assertRaises(OrderQuantityError):
-                use_case.execute(uuid4(), self.product, quantity, Decimal(1), Decimal(0), actor)
+                use_case.execute(uuid4(), self.product, quantity, actor)
         self.reader.get_stock.assert_not_called()
+
+    def test_get_unit_price_returns_price_or_raises_not_found(self):
+        """@brief Obtiene el precio unitario del catálogo o rechaza producto ausente."""
+        self.reader.get_price.return_value = Decimal("12.50")
+        self.assertEqual(self.service.get_unit_price(self.product), Decimal("12.50"))
+        self.reader.get_price.return_value = None
+        with self.assertRaises(ProductNotFoundError):
+            self.service.get_unit_price(self.product)
 
 
 # ============================================================

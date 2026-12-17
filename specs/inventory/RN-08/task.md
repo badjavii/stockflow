@@ -96,7 +96,7 @@ Primer bloque. Establece la base del catálogo. Las rutas internas parten de `ap
 
 ## T-INV-14. Aceptación integrada del catálogo
 
-- [ ] Completada
+- [x] Completada
 
 **Capa:** Integración y regresión
 
@@ -114,4 +114,4 @@ Primer bloque. Establece la base del catálogo. Las rutas internas parten de `ap
 
 **Criterio de verificación:** Confirmar que el alta denegada no creó filas, revisar respuestas y registros por secretos y ejecutar regresión del catálogo.
 
-**Evidencia TDD:** Parcial. test_products.py verificó permisos con JWT firmado por un verificador de prueba. Tras reiniciar PostgreSQL conservando el volumen, ambos perfiles recuperaron el mismo UUID y saldo. Falta Identity integrado. No hubo RED de catálogo, la prueba pasó desde su primera ejecución. Regresión Docker con `python -m pytest -q -p no:cacheprovider --tb=short --disable-warnings`, 112 pruebas y 19 subpruebas aprobadas, 32 advertencias. Nueva regresión de contrato en test_catalog_token_contract. RED por ausencia de iat en el JWT de prueba. GREEN con firma alterada y esquema incorrecto rechazados sin escrituras ni exposición de tokens. Pytest en PostgreSQL 17 aprobó 123 pruebas y 19 subpruebas con 68 advertencias. Pendiente verificar usuario activo y rol vigente con Identity.
+**Evidencia TDD:** Integración completada en `T-INT-01` (`specs/integration/tasks.md`): `app/inventory/adapters/inbound/http/router.py` conectado directamente a `require_admin`, `get_current_user` y `get_session_factory` + `session_scope`, eliminando `get_verifier`, `current_actor` y `get_engine()`. En `tests/integration/inventory/test_products.py` se verificaron tokens reales emitidos vía `POST /auth/token`, expiración determinista, cuentas eliminadas, `is_active=False`, cambio de rol en BD, `database.dispose()`, `Engine`/sesiones compartidas y regresión completa sobre PostgreSQL 17 aislado (`329 passed, 11 warnings, 19 subtests passed in 17.44s`, con doble corrida consecutiva de `tests/integration/inventory/`: `19 passed` y `19 passed`).

@@ -61,6 +61,13 @@ _SAFE_VALIDATION_LOC_SEGMENTS = frozenset(
         "scope",
         "client_id",
         "client_secret",
+        "product_id",
+        "quantity",
+        "order_id",
+        "name",
+        "description",
+        "price",
+        "stock",
     }
 )
 

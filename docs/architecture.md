@@ -20,16 +20,13 @@ flowchart LR
 | orders | Pedidos, elementos, total, propiedad y confirmación | Contratos de identidad e inventario |
 | infrastructure | Configuración, sesiones, composición y arranque | Adaptadores concretos |
 
-## Contratos generales aprobados
+## Contratos generales implementados
 
-- Identidad autenticada: UUID, perfil y forma de suministrarla a los casos de uso; validación y errores.
-- Inventario: lectura de precio, disponibilidad y descuento transaccional; evitar acceso directo de Orders a tablas de Inventory.
-- Transacción de confirmación: un mismo límite transaccional para estado y descuento; estrategia de bloqueo/actualización condicional y rollback. Unit of Work es candidato, no requisito impuesto.
-- Tipos comunes: UUID, Decimal para importes, estado de pedido, tiempo y errores. Acordar política de precio histórico e ítems repetidos.
-- Configuración común: Python 3.12, SQLAlchemy 2, psycopg 3, Alembic, PostgreSQL 17 y Pytest. Queda acordar las sesiones, migraciones concretas, bootstrap ADMIN, registro de routers y fixtures de PostgreSQL.
+- **Identidad autenticada (`Identity`):** entrega `AuthenticatedUser(user_id: UUID, role: Role)` a través de `get_current_user`, `require_admin` y `require_customer`, verificando firma JWT `HS256`, expiración, existencia en `users`, estado activo (`is_active=True`) y coincidencia de rol vigente, con hash Argon2id (`pwdlib`) y sanitización global de errores (`SanitizedExceptionMiddleware`).
+- **Inventario (`Inventory` ↔ `Orders`):** `Orders` consume `InventoryPort` (`get_unit_price`, `check_availability`, `deduct_stock`) adaptado por `InventoryAdapter` sobre `AvailabilityService` y `StockOperation`, sin consultar directamente la tabla `products` desde los casos de uso de `Orders`.
+- **Transacción de confirmación y adición:** la infraestructura compartida (`app/infrastructure/database.py`) mantiene un único `Engine` con `hide_parameters=True` liberado en `_lifespan` y provee sesiones aisladas por solicitud (`session_scope` para escrituras y `get_db_session` para lecturas). En `POST /orders/{order_id}/confirm`, `LockedOrderRepository` y `SqlAlchemyStockWriter` bloquean el pedido y los productos ordenados por UUID ascendente dentro de una única transacción con `rollback` ante fallo.
+- **Tipos, precios y migraciones:** identificadores `UUID`, importes `Decimal` (`Numeric(12, 2)`) positivos, finitos y representables (rechazando `NaN`/`Infinity` en dominio y PostgreSQL), fechas UTC conscientes de zona horaria (`timezone.utc`), cálculo `RN-06` sin impuestos adicionales conservando el precio histórico al incrementar unidades, y cadena única de migraciones Alembic (`000000000000` → `ece841d6ab2e`).
 
-Javier coordina los cambios comunes. Estos contratos generales constituyen la base aprobada por Javier; los responsables concretarán las firmas y decisiones de implementación en sus planes antes de implementar dependencias entre módulos. Las dependencias de arranque se fijan en requirements.txt por rangos compatibles; no se ha aprobado aún el modelo físico ni las firmas de los puertos.
- 
-## Infraestructura inicial
+## Infraestructura y despliegue
 
-FastAPI se ejecuta con Uvicorn; Pydantic Settings es la biblioteca prevista para configuración, PyJWT y pwdlib/Argon2 para autenticación. La configuración usa variables de entorno, no secretos versionados. Docker Compose levanta PostgreSQL y el proceso HTTP; PostgreSQL tiene volumen persistente. GET /health verifica exclusivamente que la API responde, no la conexión a la base de datos ni los casos de uso. La implementación de sesiones, migraciones y autenticación se hará después de los documentos SDD correspondientes.
+FastAPI se ejecuta con Uvicorn; Pydantic Settings valida la configuración desde entorno (`DatabaseSettings` y `Settings`), PyJWT y `pwdlib[argon2]` resuelven autenticación y hashing sin secretos versionados. `docker-compose.yml` levanta exclusivamente PostgreSQL 17 (`db` con volumen `postgres_data`) y StockFlow (`api`), ejecutando `wait_for_db`, `alembic upgrade head`, `bootstrap_cli` idempotente y `uvicorn` sin requerir montajes de código del host ni servicios externos. `GET /health` comprueba exclusivamente la disponibilidad HTTP de la API.

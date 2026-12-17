@@ -8,7 +8,7 @@ Responsabilidad: Gustavo Morales (gusmocex4); RF-05, RF-06, RN-08 y contrato de 
 | --- | ---: | ---: | ---: |
 | [RF-05](RF-05/task.md) | 4 | 4 | 0 |
 | [RF-06](RF-06/task.md) | 5 | 5 | 0 |
-| [RN-08](RN-08/task.md) | 5 | 4 | 1 |
-| **Total** | **14** | **13** | **1** |
+| [RN-08](RN-08/task.md) | 5 | 5 | 0 |
+| **Total** | **14** | **14** | **0** |
 
-T-INV-14 sigue pendiente. Las pruebas del catálogo sustituyen el verificador de Identity. Para cerrar la aceptación hay que comprobar con Identity integrado que el usuario esté activo y que su rol siga vigente.
+T-INV-14 quedó completada dentro de `T-INT-01` al integrar el catálogo con las dependencias reales de Identity (`require_admin` y `get_current_user`) y la factoría de sesiones compartida, verificando JWT emitidos por `POST /auth/token`, cuentas activas, roles vigentes y repetibilidad en PostgreSQL 17.

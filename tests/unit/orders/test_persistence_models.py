@@ -12,7 +12,7 @@
 import pytest
 from decimal import Decimal
 from uuid import uuid4, UUID
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from app.orders.adapters.outbound.persistence.models import OrderModel, OrderItemModel
 from app.orders.domain.entities import Order, OrderItem, OrderStatus
@@ -60,7 +60,7 @@ class TestOrderModel:
 
     def test_order_model_timestamps(self) -> None:
         """OrderModel debe tener created_at y updated_at."""
-        now = datetime.now()
+        now = datetime.now(timezone.utc)
         model = OrderModel(
             id=uuid4(),
             customer_id=uuid4(),
@@ -70,6 +70,7 @@ class TestOrderModel:
         )
         assert model.created_at == now
         assert model.updated_at == now
+        assert model.created_at.utcoffset() == timedelta(0)
 
 
 class TestOrderItemModel:
@@ -245,7 +246,7 @@ class TestDomainToModelMapper:
         customer_id = uuid4()
         product_id = uuid4()
         item_id = uuid4()
-        now = datetime.now()
+        now = datetime.now(timezone.utc)
 
         model = OrderModel(
             id=order_id,
@@ -272,6 +273,8 @@ class TestDomainToModelMapper:
         assert domain_order.status == OrderStatus.CONFIRMED
         assert domain_order.created_at == now
         assert domain_order.updated_at == now
+        assert domain_order.created_at.utcoffset() == timedelta(0)
+        assert domain_order.updated_at.utcoffset() == timedelta(0)
         assert len(domain_order.items) == 1
         assert domain_order.items[0].id == item_id
         assert domain_order.items[0].product_id == product_id

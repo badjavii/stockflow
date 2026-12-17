@@ -28,26 +28,26 @@ develop concentra la integración y main se reserva para la entrega estable. Las
 
 ## Siguiente etapa
 
-Completar la auditoría e integración de `javier/identity` hacia `develop` y abordar posteriormente la etapa de integración funcional entre módulos:
+Completada la integración funcional y cierre final de StockFlow (**T-INT-01** a **T-INT-05** en `specs/integration/tasks.md`), queda pendiente únicamente la revisión humana final, autorización de commit/push y validación remota del pipeline CI:
 
-1. Sustituir los verificadores de identidad provisionales y factorías `Engine` locales de Inventory (`T-INV-14`) y `items.py` por `get_current_user`, `require_admin`, `require_customer` y la infraestructura SQLAlchemy compartida.
-2. Habilitar las rutas `POST /orders`, `GET /orders` y `GET /orders/{order_id}` con repositorio real, `InventoryAdapter`, identidad autenticada y soporte para consulta administrativa global (`RF-09`) separada de operaciones exclusivas de cliente (`RN-ID-07`).
-3. Resolver los hallazgos funcionales detectados durante la integración estructural: toma de precios autoritativos desde `products` en `POST /orders/{order_id}/items`, validación de cantidad acumulada al incrementar ítems existentes, clave foránea `order_items.product_id -> products.id`, unificación de marcas temporales UTC conscientes de zona horaria y estandarización del manejo sanitizado de errores HTTP en todos los módulos.
+1. **Incidencia remota `INC-CI-01`:** Confirmar la ejecución exitosa del workflow actualizado en `.github/workflows/tests.yml` (checkout mediante referencias existentes con soporte `sha256` y verificación estricta de `github.sha`) una vez autorizado el push hacia GitHub.
 
 ### Avance por módulo
-- **Identity & Access (Javier Otero)**: `T-ID-01` a `T-ID-05` completadas y auditadas; 172 pruebas unitarias y 31 pruebas de integración sobre PostgreSQL 17 verificadas (incluyendo sanitización global de excepciones inesperadas y registros sin rutas crudas de cliente).
-- **Inventory (Gustavo Morales)**: `T-INV-01` a `T-INV-13` completadas (13/14); 24 pruebas unitarias y 16 pruebas de integración verificadas (incluyendo HTTP 500 genérico y rollback ante fallo de commit sin debilitar pruebas de persistencia). Pendiente `T-INV-14` (conexión real con dependencias de Identity e infraestructura compartida).
-- **Orders (Marco Girotto / integración Gustavo Morales)**: 82 pruebas unitarias verificadas tras refactorización documental Doxygen manteniendo autorías originales. `items_router` (`POST /orders/{order_id}/items`, `POST /orders/{order_id}/confirm`) integrado en `app/main.py` con persistencia y bloqueo pesimista; rutas simuladas `POST /orders`, `GET /orders` y `GET /orders/{order_id}` excluidas temporalmente de `app/main.py`.
+- **Identity & Access (Javier Otero)**: `T-ID-01` a `T-ID-05` completadas y auditadas; sanitización global de errores ampliada a todos los módulos y bootstrap idempotente verificado tras reinicio en Docker Compose.
+- **Inventory (Gustavo Morales)**: `T-INV-01` a `T-INV-14` completadas (**14/14**); precio autoritativo vía `StockReader.get_price` / `AvailabilityService.get_unit_price`, validación estricta de precios finitos representables en `Numeric(12, 2)` (`ck_products_price_positive` excluyendo `NaN`) y `21` pruebas de integración en PostgreSQL 17 verificadas en doble corrida consecutiva.
+- **Orders (Marco Girotto / integración final T-INT-02..05)**: router consolidado (`POST /orders`, `GET /orders`, `GET /orders/{order_id}`, `POST /orders/{order_id}/items`, `POST /orders/{order_id}/confirm`) con `Identity` real, sesión compartida, consulta global `ADMIN` (`RF-09`), precios autoritativos desde catálogo, `RN-06` en `Decimal` sin impuestos extra, acumulación sobre todas las líneas del mismo producto (incluyendo duplicadas históricas), validación de precios finitos (`ck_order_items_unit_price_positive` excluyendo `NaN`), timestamps UTC conscientes y migración `ece841d6ab2e`.
 
 ## Última verificación
 
-Durante la integración estructural sobre `javier/identity` (merge en curso con `origin/develop`) se consolidaron `alembic/env.py`, `app/main.py`, la `Base` declarativa compartida (`app/infrastructure/database.py`), la revisión de unión Alembic `265d677ad43e` (`(b21ee5d4c351, 4cc759ef12bc)`), la sanitización global de excepciones inesperadas y diagnósticos sin rutas crudas en `SanitizedExceptionMiddleware`, y la generación dinámica de `TEST_DATABASE_MARKER` en `.github/workflows/tests.yml`.
+En **T-INT-05** (`specs/integration/spec.md`, `specs/integration/plan.md`, `specs/integration/tasks.md`) se ejecutaron las correcciones finales de auditoría, limpieza de `docker-compose.yml` y `app/main.py`, actualización local de `.github/workflows/tests.yml`, despliegue completo aislado en Docker Compose sin montajes ni servicios de IA y verificación total de aceptación.
 
-Verificaciones ejecutadas sobre la base de código consolidada:
-- ✅ `.venv/bin/python -m compileall -q app tests alembic` (código de salida `0`), validez YAML y sintaxis Python de `.github/workflows/tests.yml`, y ausencia de conflictos Git pendientes (`git ls-files -u` vacío y `git diff --check` limpio).
-- ✅ Alembic sobre PostgreSQL 17 aislado (`stockflow_ci_migrate`): `alembic heads` (`265d677ad43e (head)`), `alembic upgrade head` y `alembic check` (`No new upgrade operations detected.`), conservando las operaciones de las migraciones originales.
-- ✅ Suite completa contra PostgreSQL 17 temporal y aislado: `326 passed, 11 warnings, 19 subtests passed in 11.22s` (`31 passed` en `tests/integration/identity/`, `16 passed` en `tests/integration/inventory/`, más unitarias y salud HTTP).
-- ✅ Pruebas unitarias tras cierre (`tests/unit/`): `278 passed, 7 warnings, 19 subtests passed in 2.56s`; suite sin PostgreSQL externo: `279 passed, 47 skipped, 7 warnings, 19 subtests passed in 2.70s`.
-- ⚠️ Ejecución de `.github/workflows/tests.yml` en GitHub Actions pendiente hasta publicar los cambios integrados.
+Verificaciones ejecutadas sobre el estado final de `T-INT-05`:
+- ✅ Migraciones Alembic: `alembic heads` → `ece841d6ab2e (head)` (`down_revision = "265d677ad43e"`), `alembic upgrade head` y `alembic check` (`No new upgrade operations detected.`).
+- ✅ `.venv/bin/python -m compileall -q app tests alembic` (código `0`), sin símbolos provisionales en `app/` ni dependencias prohibidas en `domain/` y `application/`, y sin archivos `.env`, `.db`, `.sqlite`, `.log` o `.tmp` en el árbol de trabajo.
+- ✅ Docker Compose aislado (`stockflow-final-verify`, `Mounts == []`, solo `db` PostgreSQL 17 y `api`): build, migraciones, `bootstrap_cli`, `/health`, `/docs`, `/openapi.json`, flujo HTTP E2E real, persistencia e idempotencia tras `restart db api`, pruebas unitarias en contenedor (`295 passed, 2 warnings, 30 subtests passed in 3.57s`), rechazo seguro (salida `1`) ante configuraciones inválidas sin arrancar Uvicorn ni filtrar secretos.
+- ✅ Doble corrida consecutiva de `tests/integration/inventory/ -v` sin recrear `inventory_test`: `21 passed, 1 warning, 10 subtests passed in 12.34s` y `21 passed, 1 warning, 10 subtests passed in 12.62s`.
+- ✅ Suite completa contra PostgreSQL 17 temporal y aislado: `348 passed, 1 warning, 40 subtests passed in 19.21s`.
+- ✅ Pruebas unitarias (`tests/unit/ -v`): `295 passed, 2 warnings, 30 subtests passed`; suite local sin PostgreSQL externo (`.venv/bin/python -m pytest -v`): `296 passed, 52 skipped, 1 warning, 30 subtests passed in 2.95s`.
+- ⚠️ Incidencia pendiente `INC-CI-01`: `.github/workflows/tests.yml` actualizado y validado localmente (`YAML`, `bash -n` y simulación con repositorio `sha256` sobre `b2f1afb6...`); no se declara resuelto en remoto hasta completar una ejecución exitosa en GitHub Actions tras el push autorizado.
 
 Actualizar esta memoria al integrar hitos, sin duplicar el seguimiento de tareas.

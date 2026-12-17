@@ -1,25 +1,31 @@
 # ============================================================
 """
 @file app/inventory/application/ports/stock.py
-@author Gustavo Morales
-@brief Puerto de lectura de existencias.
-@details Permite consultar saldos sin cargar el catálogo.
+@author Gustavo Morales, Javier Otero
+@brief Puerto de lectura y escritura de existencias y precios del catálogo.
+@details Permite consultar saldos y precios autoritativos sin cargar todo el catálogo.
 @see specs/inventory/RF-05/task.md
+@see specs/integration/spec.md
 """
 # ============================================================
 
+from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
 
 class StockReader(Protocol):
     """
-    @brief Consulta el saldo por identificador.
+    @brief Consulta el saldo y precio unitario por identificador.
     @details Un saldo cero identifica un producto existente.
     """
 
     def get_stock(self, product_id: UUID) -> int | None:
         """@brief Devuelve las unidades disponibles o None si falta el producto."""
+        ...
+
+    def get_price(self, product_id: UUID) -> Decimal | None:
+        """@brief Devuelve el precio unitario del catálogo o None si falta el producto."""
         ...
 
 

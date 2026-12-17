@@ -33,6 +33,9 @@ class MockOrderRepo:
     def list_by_customer(self, customer_id: UUID):
         return [o for o in self._orders.values() if o.customer_id == customer_id]
 
+    def list_all(self):
+        return list(self._orders.values())
+
 
 def test_list_orders_returns_only_own_orders():
     """@brief Listar pedidos devuelve únicamente los del cliente autenticado."""
@@ -121,3 +124,17 @@ def test_list_orders_preserves_order_statuses():
     statuses = {o.status for o in result.orders}
     assert OrderStatus.DRAFT in statuses
     assert OrderStatus.CONFIRMED in statuses
+
+
+def test_list_orders_allows_admin_to_list_all_orders():
+    """@brief ADMIN consulta todos los pedidos del sistema mediante list_all (RF-09)."""
+    from app.orders.application.use_cases import ListOrdersUseCase
+
+    c1, c2, admin_id = uuid4(), uuid4(), uuid4()
+    o1 = Order(id=uuid4(), customer_id=c1, status=OrderStatus.DRAFT, items=[])
+    o2 = Order(id=uuid4(), customer_id=c2, status=OrderStatus.CONFIRMED, items=[])
+    repo = MockOrderRepo(orders_dict={o1.id: o1, o2.id: o2})
+    use_case = ListOrdersUseCase(order_repo=repo)
+
+    result = use_case.execute(user_id=admin_id, is_admin=True)
+    assert {o.id for o in result.orders} == {o1.id, o2.id}

@@ -1,10 +1,11 @@
 # ============================================================
 """
 @file tests/integration/inventory/test_concurrency.py
-@author Gustavo Morales
-@brief Verifica la serialización de escrituras de pedidos y saldos.
+@author Gustavo Morales, Javier Otero
+@brief Verifica la serialización de escrituras de pedidos y saldos con Identity real.
 @details Sincroniza conexiones PostgreSQL independientes antes del bloqueo.
 @see specs/inventory/RF-06/task.md
+@see specs/integration/plan.md
 """
 # ============================================================
 
@@ -49,7 +50,7 @@ def race(database, catalog, owner, requests):
     @brief Inicia ambas solicitudes en sesiones diferentes.
     @details La barrera exige dos conexiones activas antes de ejecutar SELECT FOR UPDATE.
     @param database Motor aislado de PostgreSQL.
-    @param catalog Fábrica de clientes con JWT firmado.
+    @param catalog Fábrica de clientes autenticados vía POST /auth/token.
     @param owner Propietario de los pedidos.
     @param requests Dos pares de ruta y cuerpo.
     @return Códigos HTTP en el orden de entrada.
@@ -82,25 +83,28 @@ def race(database, catalog, owner, requests):
 
 # ============================================================
 @pytest.mark.parametrize("scenario", ["last_unit", "same_order", "add_item"])
-def test_concurrent_writes(database, draft, catalog, scenario):
+def test_concurrent_writes(
+    database,
+    draft,
+    catalog,
+    issue_real_identity,
+    draft_order,
+    scenario,
+):
     """
     @brief Verifica ausencia de sobreventa, doble descuento y escrituras tardías.
     @details El alta concurrente se incluye en el total o se rechaza por estado.
     """
     owner, first = draft
-    second = first
+    admin_id, _ = issue_real_identity("ADMIN", None)
+    second = draft_order(owner) if scenario == "last_unit" else first
     stock = 2 if scenario == "add_item" else 1
-    if scenario == "last_unit":
-        second = uuid4()
-        with database.begin() as conn:
-            conn.execute(text("INSERT INTO orders(id,customer_id) VALUES (:id,:owner)"),
-                         {"id": second, "owner": owner})
 
-    with catalog("ADMIN", uuid4()) as admin:
+    with catalog("ADMIN", admin_id) as admin:
         response = admin.post("/products", json={"name": "Caja", "price": "2.50", "stock": stock})
         assert response.status_code == 201
         product = response.json()["id"]
-    item = {"product_id": product, "quantity": 1, "unit_price": "2.50", "tax_rate": "0.10"}
+    item = {"product_id": product, "quantity": 1}
     with catalog("CUSTOMER", owner) as client:
         for order in {first, second}:
             assert client.post(f"/orders/{order}/items", json=item).status_code == 200
@@ -122,6 +126,6 @@ def test_concurrent_writes(database, draft, catalog, scenario):
         saved = read_purchase(database, order)
         assert saved["status"] == ("DRAFT" if status == 422 else "CONFIRMED")
         line, = saved["items"]
-        assert line[1:] == [product, quantity, "2.50", "0.1000"]
-        assert Decimal(saved["total"]) == Decimal("2.75") * quantity
+        assert line[1:] == [product, quantity, "2.50", "0.0000"]
+        assert Decimal(saved["total"]) == Decimal("2.50") * quantity
         assert saved["stock"] == {product: stock - quantity}

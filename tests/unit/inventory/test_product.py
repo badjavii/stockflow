@@ -58,4 +58,24 @@ class ProductTests(TestCase):
         self.assertIsNone(product.description)
         with self.assertRaises(FrozenInstanceError):
             product.stock = -1
-        self.assertEqual(product.stock, 2)
+
+    def test_invalid_name_or_price_is_rejected(self):
+        """@brief Rechaza nombres vacíos y precios no positivos, no finitos o fuera de Numeric(12, 2)."""
+        for bad_name in ("", "   "):
+            with self.subTest(name=bad_name), self.assertRaises(ValueError):
+                Product(uuid4(), bad_name, Decimal("1.25"), 1)
+        for bad_price in (
+            Decimal("0"),
+            Decimal("-1.00"),
+            Decimal("NaN"),
+            Decimal("sNaN"),
+            Decimal("Infinity"),
+            Decimal("-Infinity"),
+            Decimal("0.001"),
+            Decimal("1.999"),
+            Decimal("10000000000.00"),
+        ):
+            with self.subTest(price=bad_price), self.assertRaises(ValueError):
+                Product(uuid4(), "Lápiz", bad_price, 1)
+        max_product = Product(uuid4(), "Máximo", Decimal("9999999999.99"), 1)
+        self.assertEqual(max_product.price, Decimal("9999999999.99"))
