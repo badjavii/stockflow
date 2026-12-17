@@ -30,3 +30,5 @@ flowchart LR
 ## Infraestructura y despliegue
 
 FastAPI se ejecuta con Uvicorn; Pydantic Settings valida la configuración desde entorno (`DatabaseSettings` y `Settings`), PyJWT y `pwdlib[argon2]` resuelven autenticación y hashing sin secretos versionados. `docker-compose.yml` levanta exclusivamente PostgreSQL 17 (`db` con volumen `postgres_data`) y StockFlow (`api`), ejecutando `wait_for_db`, `alembic upgrade head`, `bootstrap_cli` idempotente y `uvicorn` sin requerir montajes de código del host ni servicios externos. `GET /health` comprueba exclusivamente la disponibilidad HTTP de la API.
+
+Los puertos HTTP y PostgreSQL se publican únicamente en localhost (por defecto `API_PORT=8000` y `DB_PORT=5433`), para permitir Swagger UI y herramientas como DataGrip desde el host. La API mantiene su conexión interna a `db:5432`. `scripts/setup-local.sh` genera `.env` con credenciales aleatorias locales, sin sobrescribir configuraciones existentes.
