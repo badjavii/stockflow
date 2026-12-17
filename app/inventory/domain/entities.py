@@ -9,7 +9,7 @@
 # ============================================================
 
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID
 
 from app.inventory.domain.exceptions import InvalidStockError
@@ -37,3 +37,18 @@ class Product:
         """
         if type(self.stock) is not int or self.stock < 0:
             raise InvalidStockError("Stock must be a non-negative integer")
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError("Product name cannot be blank")
+        if (
+            not isinstance(self.price, Decimal)
+            or not self.price.is_finite()
+            or self.price <= Decimal("0")
+        ):
+            raise ValueError("Product price must be a positive finite Decimal")
+        quantized = self.price.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if (
+            self.price != quantized
+            or quantized <= Decimal("0")
+            or quantized > Decimal("9999999999.99")
+        ):
+            raise ValueError("Product price must fit PostgreSQL Numeric(12, 2) positive range")

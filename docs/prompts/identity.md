@@ -382,3 +382,99 @@ En fase RED, las dos nuevas pruebas en [test_inbound_security_unit.py](../../tes
 ### Observaciones
 
 Correcciones puntuales verificadas; árbol de trabajo en `javier/identity` listo para auditoría y cierre del merge bajo autorización de Javier Otero.
+
+---
+
+## ID-018. Análisis y especificación de integración funcional (T-INT-01)
+
+- **Fecha:** 2026-12-16 20:22 -04:00
+- **Agente:** Antigravity (Gemini 4 Hydrogen, análisis y SDD)
+- **Etapa:** spec
+
+### Prompt
+
+Iniciar la fase de integración funcional de StockFlow a partir de `T-INT-01` (autenticación real e infraestructura compartida), conservando las contribuciones de Javier Otero, Gustavo Morales y Marco Girotto sobre el estado integrado tras `b2f1afb`. Inspeccionar las dependencias de Identity, infraestructura SQLAlchemy, routers de Inventory y Orders, adaptadores de persistencia/inventario y pruebas existentes para diagnosticar dependencias provisionales, motores independientes, límites transaccionales y contratos vigentes. Elaborar `specs/integration/spec.md` como especificación común de integración con alcance detallado de `T-INT-01`, criterios de aceptación verificables, alcance excluido explícito, identificación de dependencias de `T-INT-02` a `T-INT-05` sin detallar sus especificaciones y registro de la incidencia remota pendiente de GitHub Actions (`actions/checkout@v4` fallando al descargar el SHA del commit con código `128`) sin clasificarla como fallo de pruebas ni modificar el workflow. No crear `plan.md` ni `tasks.md`, no modificar código funcional ni realizar commits, pushes o merges, y registrar la interacción como `ID-018` en `docs/prompts/identity.md`.
+
+### Respuesta
+
+Se inspeccionaron [dependencies.py](../../app/identity/adapters/inbound/dependencies.py), [database.py](../../app/infrastructure/database.py), [router.py](../../app/inventory/adapters/inbound/http/router.py), [items.py](../../app/orders/adapters/inbound/http/items.py), [router.py](../../app/orders/adapters/inbound/http/router.py), [repository.py](../../app/orders/adapters/outbound/persistence/repository.py), [adapter.py](../../app/orders/adapters/outbound/inventory/adapter.py), [main.py](../../app/main.py) y las suites de prueba de los tres módulos. Se identificaron como brechas principales para `T-INT-01` la autenticación provisional mediante `get_verifier`/`current_actor` en Inventory y `customer_id` en `items.py` (sin validar existencia en `users`, `is_active` ni rol vigente en PostgreSQL), el `Engine` independiente `@lru_cache get_engine()` leyendo `os.environ["DATABASE_URL"]` directamente sin usar `app.state` ni `hide_parameters=True`, y las pruebas de integración de Inventory acopladas a JWT sintéticos en [conftest.py](../../tests/integration/inventory/conftest.py). Se creó [specs/integration/spec.md](../../specs/integration/spec.md) en estado de propuesta con el diagnóstico técnico, los requisitos `RF-INT-01` a `RF-INT-07`, requisitos no funcionales, reglas de negocio, criterios de aceptación `CA-INT-01` a `CA-INT-12`, dependencias hacia `T-INT-02`–`T-INT-05`, alcance excluido, el registro de la incidencia `INC-CI-01` (`actions/checkout@v4`, código `128`) y cuatro decisiones propuestas para aprobación humana antes de pasar a `plan.md`. No se modificó código funcional ni archivos de CI.
+
+### Observaciones
+
+Pendiente de revisión y aprobación humana de `specs/integration/spec.md` y de las decisiones propuestas antes de redactar `specs/integration/plan.md`.
+
+---
+
+## ID-019. Ajuste de especificación y plan técnico de integración funcional (T-INT-01)
+
+- **Fecha:** 2026-12-16 20:32 -04:00
+- **Agente:** Antigravity (Gemini 4 Hydrogen, SDD / planificación)
+- **Etapa:** plan
+
+### Prompt
+
+Aprobar la especificación de integración funcional y las cuatro decisiones técnicas de `ID-018` con precisiones específicas, y elaborar exclusivamente la planificación técnica de `T-INT-01` sin crear `tasks.md`, sin modificar código funcional ni realizar commits o pushes. Ajustar `specs/integration/spec.md` para marcarla aprobada; conservar `RNF-05` como persistencia tras reinicio y vincular la confirmación previa a respuestas exitosas con `RNF-03`; no declarar `RN-06` completamente satisfecha ni presuponer la existencia de `tax_rate` en el catálogo; precisar que el bloqueo y descuento de existencias corresponden a la confirmación de pedidos; diferenciar fallos de commit con rollback garantizado de pérdidas de conexión con resultado incierto; y verificar todos los identificadores de requisitos y reglas de negocio. Elaborar `specs/integration/plan.md` detallando arquitectura objetivo, reutilización de `require_admin`, `get_current_user`, `require_customer`, `get_session_factory` y `session_scope`, eliminación de `get_verifier`/`current_actor`/`bearer`/`get_engine`, ciclo de vida de `Engine`/sesiones, límites transaccionales con `scope="function"`, manejo de excepciones, estrategia de pruebas reales con PostgreSQL 17, investigación y solución del reinicio de `inventory_test` observado en `ID-017`, riesgos, secuencia TDD y trazabilidad hacia `CA-INT-01`–`CA-INT-12`. Registrar la interacción como `ID-019`.
+
+### Respuesta
+
+Se actualizó [specs/integration/spec.md](../../specs/integration/spec.md) al estado **aprobada**, incorporando las decisiones adoptadas y las precisiones solicitadas sobre `RNF-03`, `RNF-05`, `RN-06`, alcance de `tax_rate`, diferenciación de bloqueo/descuento entre `/items` y `/confirm` y distinción entre rollback garantizado ante fallos controlados y pérdida de conexión en el cierre del commit. Se creó [specs/integration/plan.md](../../specs/integration/plan.md) en estado de propuesta cubriendo arquitectura objetivo, archivos a modificar en `Inventory`, `Orders` (`items.py`) y pruebas, compatibilidad de `session_scope` con `scope="function"` separando sesión de identidad y transacción de escritura, estrategia de pruebas HTTP reales con `create_app()` y `POST /auth/token` (incluyendo expiración determinista por reloj, usuarios eliminados sin referencias FK, inactivos, cambio de rol y concurrencia), la explicación y solución mediante esquema temporal aislado para `test_product_repository.py::test_catalog_lifecycle` (evitando recrear `inventory_test`), trazabilidad completa de `CA-INT-01` a `CA-INT-12`, secuencia TDD y matriz de riesgos.
+
+### Observaciones
+
+Pendiente de revisión y aprobación humana de `specs/integration/plan.md` antes de generar `tasks.md` e iniciar la fase TDD de `T-INT-01`.
+
+---
+
+## ID-020. Implementación y verificación integral de T-INT-01 (Identity real e infraestructura compartida)
+
+- **Fecha:** 2026-12-16 20:45 -04:00
+- **Agente:** Antigravity (Gemini 4 Hydrogen, tasks / RED / GREEN / regresión)
+- **Etapa:** GREEN
+
+### Prompt
+
+Aprobar el plan técnico de `ID-019` y completar íntegramente `T-INT-01` siguiendo `specs/integration/spec.md` y `specs/integration/plan.md` sin adelantar `T-INT-02`–`T-INT-05` ni realizar commits o pushes: generar primero `specs/integration/tasks.md` y ejecutar TDD completo conectando Inventory y las escrituras publicadas de Orders a `Identity` real, eliminando los verificadores provisionales y el `Engine` independiente de Inventory, reutilizando `get_session_factory` y `session_scope`, migrando las pruebas HTTP integradas hacia usuarios reales y JWT emitidos por `POST /auth/token`, aislando `test_catalog_lifecycle` por esquema temporal, verificando `CA-INT-01` a `CA-INT-12` con doble ejecución consecutiva de Inventory sin recrear su base y regresión completa en PostgreSQL 17 aislado, cerrando `T-INV-14` si se demuestra su cumplimiento y actualizando `memory.md` y `docs/prompts/identity.md` (`ID-020`).
+
+### Respuesta
+
+Se aprobó [plan.md](../../specs/integration/plan.md), se generó [tasks.md](../../specs/integration/tasks.md) (`T-INT-01-A` a `T-INT-01-D`) y se completó la implementación mediante ciclos TDD. En `T-INT-01-A`, la doble corrida de [test_product_repository.py](../../tests/integration/inventory/test_product_repository.py) reprodujo RED en la segunda pasada (`1 failed, 5 warnings in 0.17s` por tablas residuales en `public`) y pasó en GREEN tras aislar `test_catalog_lifecycle` en esquema temporal `inv_lifecycle_<uuid>` (`1 passed` y `1 passed` consecutivos sin recrear `inventory_test`). En `T-INT-01-B`/`T-INT-01-C`, tras migrar [test_products_http.py](../../tests/unit/inventory/test_products_http.py) y la suite integrada en `tests/integration/inventory/` (`conftest.py`, `test_products.py`, `test_order_items.py`, `test_confirmation.py`, `test_concurrency.py`) a usuarios reales y `POST /auth/token`, la ejecución RED falló en unitarias (`1 failed, 1 passed, 5 warnings in 0.71s`) e integración (`6 failed, 2 passed, 5 warnings, 6 errors in 6.37s`). Se conectaron [items.py](../../app/orders/adapters/inbound/http/items.py) a `require_customer` y `get_session_factory` + `session_scope`, y [router.py](../../app/inventory/adapters/inbound/http/router.py) a `require_admin`, `get_current_user` y `get_session_factory` + `session_scope`, eliminando `get_verifier`, `Verifier`, `current_actor`, `bearer` duplicado y `get_engine()`. En GREEN pasaron `test_products_http.py` (`2 passed, 5 warnings in 0.88s`), dos corridas consecutivas de `tests/integration/inventory/` sin recrear `inventory_test` (`19 passed, 9 warnings in 11.10s` y `19 passed, 9 warnings in 10.66s`), la suite completa sobre PostgreSQL 17 aislado (`329 passed, 11 warnings, 19 subtests passed in 17.44s`), `compileall` (salida `0`), verificación de ausencia de hooks provisionales y de independencia hexagonal de núcleos; tras detener el contenedor temporal, `tests/unit/` dio `278 passed, 7 warnings, 19 subtests passed in 2.58s` y `pytest -v` sin PostgreSQL dio `279 passed, 50 skipped, 7 warnings, 19 subtests passed in 3.07s`. Se cerraron `T-INT-01-A`–`T-INT-01-D`, `T-INV-14` en [RN-08/task.md](../../specs/inventory/RN-08/task.md) y [inventory/README.md](../../specs/inventory/README.md), y se actualizó [memory.md](../../memory.md).
+
+### Observaciones
+
+`T-INT-01` completada y `CA-INT-01` a `CA-INT-12` verificados; pendiente auditoría humana, commit/push autorizado y avance hacia `T-INT-02` e incidencia `INC-CI-01`.
+
+---
+
+## ID-021. Finalización funcional de StockFlow (`T-INT-02`, `T-INT-03` y `T-INT-04`)
+
+- **Fecha:** 2026-12-16 21:06 -04:00
+- **Agente:** Antigravity (ejecutor SDD + TDD)
+- **Etapa:** spec / plan / tasks / RED / GREEN / refactor / regresión
+
+### Prompt
+Completar en `javier/identity` la finalización funcional de StockFlow correspondiente a `T-INT-02`, `T-INT-03` y `T-INT-04`, actualizando previamente `specs/integration/spec.md`, `plan.md` y `tasks.md` antes de implementar cada bloque mediante TDD sin adelantar `T-INT-05` ni realizar commits o pushes. Consolidar `Orders` (`POST /orders`, `GET /orders`, `GET /orders/{order_id}`) con `Identity` real, sesión compartida, consulta global para `ADMIN` y eliminación de repositorios e identidades simuladas del código productivo; obtener `unit_price` desde el catálogo de `Inventory` mediante puerto hexagonal, prohibir `unit_price` y `tax_rate` enviados por el cliente, aplicar `RN-06` en `Decimal` sin impuestos adicionales, preservar el precio histórico en incrementos y validar stock acumulado en `DRAFT` junto a rangos válidos en PostgreSQL; incorporar una nueva migración Alembic con verificación no destructiva de huérfanos y clave foránea `order_items.product_id -> products.id`, unificar timestamps UTC en `Orders`, estandarizar errores `RNF-10`, corregir referencias vivas de sesiones en `test_shared_engine_lifecycle_and_session_isolation_across_modules` y completar pruebas E2E y matriz de autenticación inválida sobre la API real.
+
+### Respuesta
+Actualizados `specs/integration/spec.md`, `specs/integration/plan.md` y `specs/integration/tasks.md` antes de implementar cada bloque. En `T-INT-02` (RED: `2 failed, 6 passed in 0.06s` unitarias y `1 failed` HTTP; GREEN: `84 passed, 5 warnings in 0.84s` en `tests/unit/orders/` y `1 passed` en `test_orders_crud_and_role_permissions_integration`) se consolidaron las rutas de pedidos en `app/orders/adapters/inbound/http/router.py` y `app/main.py`, se incorporó `list_all()` y autorización `ADMIN` solo lectura en `app/orders/application/use_cases.py`, y se retiró `in_memory_stock.py` de producción trasladando el doble a `tests/unit/orders/fakes.py`. En `T-INT-03` (RED: `18 failed, 22 passed, 5 warnings, 4 subtests passed in 1.14s`; GREEN: `112 passed, 1 warning, 25 subtests passed in 1.13s` y `15 passed, 1 warning in 8.74s` en integración) se añadió consulta autoritativa de precio vía `StockReader.get_price`, `AvailabilityService.get_unit_price` e `InventoryPort.get_unit_price`, se prohibieron `unit_price`/`tax_rate` en `AddItemRequest`, se aplicó `RN-06` sin impuestos extra preservando snapshots históricos y demanda acumulada en `DRAFT`, y se corrigió `test_shared_engine_lifecycle_and_session_isolation_across_modules` para retener las instancias `Session` vivas durante la comprobación. En `T-INT-04` (RED: `1 failed, 5 passed` unitarias y `3 failed, 7 passed` integración) se generó la migración `alembic/versions/ece841d6ab2e_add_orders_products_integrity_.py` posterior a `265d677ad43e` con detección no destructiva de huérfanos, FK `order_items.product_id -> products.id` y restricciones `CHECK`, se unificaron timestamps UTC en `Orders`, se completó la sanitización en `app/identity/adapters/inbound/error_handlers.py` y se añadieron la matriz de autenticación inválida y el flujo E2E completo en `tests/integration/inventory/test_orders_e2e.py`. Verificaciones finales: `alembic heads` (`ece841d6ab2e (head)`), `alembic upgrade head`, `alembic check` (`No new upgrade operations detected.`), `compileall` en cero, búsqueda limpia sin símbolos provisionales ni dependencias externas en `domain/`/`application/`, doble corrida consecutiva de `tests/integration/inventory/ -v` (`21 passed, 1 warning in 12.14s` y `21 passed, 1 warning in 13.64s`), suite completa sobre PostgreSQL 17 aislado (`337 passed, 1 warning, 25 subtests passed in 18.47s`), unitarias (`284 passed, 1 warning, 25 subtests passed in 2.65s`) y suite local sin PostgreSQL (`285 passed, 52 skipped, 1 warning, 25 subtests passed in 2.54s`). Contenedor temporal detenido.
+
+### Observaciones
+
+`T-INT-02`, `T-INT-03` y `T-INT-04` completadas (`CA-INT-13` a `CA-INT-22` verificados); pendientes `T-INT-05`, incidencia remota `INC-CI-01`, revisión humana y commit/push autorizado.
+
+---
+
+## ID-022. Cierre de T-INT-05, auditoría final, Docker Compose aislado y preparación de CI
+
+- **Fecha:** 2026-12-16 22:14 -04:00
+- **Agente:** Antigravity (cierre final SDD + TDD)
+- **Etapa:** RED / GREEN / verificación Docker / auditoría / documentación de entrega
+
+### Prompt
+Completar `T-INT-05` como fase final de StockFlow en `javier/identity` sin realizar commits, pushes ni merges: aplicar las correcciones finales de auditoría (suma de cantidad acumulada considerando todas las líneas existentes incluyendo duplicadas históricas, precios positivos finitos y representables en PostgreSQL en dominio y persistencia bloqueando especialmente `NaN`, verificación directa de restricciones `CHECK` y claves foráneas, y corrección de encabezados desactualizados como `app/main.py` conservando migraciones originales, datos y autorías); validar el despliegue completo en Docker Compose aislado sin depender de montajes de código ni servicios externos de IA (imagen, PostgreSQL 17, migraciones, bootstrap idempotente de `ADMIN`, Swagger/OpenAPI, `/health`, flujo HTTP completo, persistencia tras reinicio y rechazo seguro de configuraciones inválidas sin tocar recursos preexistentes); atender `INC-CI-01` en `.github/workflows/tests.yml` mediante checkout por referencias existentes y verificación estricta de SHA sin declararlo resuelto en remoto hasta su ejecución en GitHub Actions; ejecutar auditoría de aceptación frente a `specs/requirements.md`, regresión completa, concurrencia, `alembic heads`/`upgrade`/`check` y `compileall`; actualizar `README.md`, `docs/architecture.md`, `specs/integration/`, `memory.md` y registrar `ID-022` en `docs/prompts/identity.md`.
+
+### Respuesta
+Se ejecutaron las correcciones finales mediante TDD: en RED fallaron las nuevas pruebas unitarias (`13 failed, 18 passed, 1 warning, 15 subtests passed in 1.00s`) y la verificación PostgreSQL de restricciones `CHECK` (`4 failed, 1 passed, 1 deselected, 1 warning, 4 subtests passed in 0.74s` al aceptar PostgreSQL `'NaN'::numeric > 0`). Se corrigió `AddItemToOrderUseCase` en `app/orders/application/use_cases.py` para sumar todas las líneas del mismo producto, se reforzó la validación de `Decimal` finito/positivo/representable en `Numeric(12, 2)` en `Product` (`app/inventory/domain/entities.py`), `OrderItem` (`app/orders/domain/entities.py`), modelos ORM y migración `alembic/versions/ece841d6ab2e_add_orders_products_integrity_.py` (`> 0 AND <> 'NaN'::numeric AND <= 9999999999.99`), pasando las pruebas unitarias (`28 passed, 1 warning, 18 subtests passed in 0.87s`) y directas de FK/`CHECK` en `tests/integration/inventory/test_product_repository.py` (`2 passed, 1 warning, 10 subtests passed in 0.69s`). Se actualizó el encabezado de `app/main.py` y se retiraron los servicios externos de IA y el montaje `.:/app` de `docker-compose.yml`. En verificación Docker Compose aislada (`stockflow-final-verify`, `Mounts == []`) se comprobaron build, PostgreSQL 17, `alembic upgrade head` (`ece841d6ab2e`), `bootstrap_cli` idempotente, `/health`, `/docs`, `/openapi.json`, flujo HTTP E2E completo, persistencia tras `restart db api`, pruebas unitarias dentro del contenedor (`295 passed, 2 warnings, 30 subtests passed in 3.57s`), logs sin secretos y rechazo seguro (código `1`) ante `ADMIN_PASSWORD="too-short"` y `JWT_SECRET_KEY="too-short-jwt-key"`, limpiando luego únicamente el stack temporal. Para `INC-CI-01` se identificó que el repositorio usa formato de objetos `sha256` y se actualizó `.github/workflows/tests.yml` con inicialización `sha256`, fetch de referencias existentes y verificación `HEAD == github.sha` (validado en YAML, `bash -n` y simulación local contra `b2f1afb6...`, manteniendo `INC-CI-01` pendiente de ejecución remota). En auditoría final se verificaron `alembic heads` (`ece841d6ab2e (head)`), `upgrade head`, `check` (`No new upgrade operations detected.`), `compileall`, ausencia de símbolos provisionales, secretos o archivos temporales y aislamiento hexagonal; doble corrida consecutiva de `tests/integration/inventory/ -v` (`21 passed, 1 warning, 10 subtests passed in 12.34s` y `21 passed, 1 warning, 10 subtests passed in 12.62s`); suite completa en PostgreSQL 17 aislado (`348 passed, 1 warning, 40 subtests passed in 19.21s`); unitarias (`295 passed, 2 warnings, 30 subtests passed`); y suite local sin PostgreSQL (`296 passed, 52 skipped, 1 warning, 30 subtests passed in 2.95s`). Actualizados `README.md`, `docs/architecture.md`, `specs/integration/spec.md`, `plan.md`, `tasks.md`, `memory.md` y este registro.
+
+### Observaciones
+
+`T-INT-05` completada (`CA-INT-23` y `CA-INT-24` verificados); pendientes revisión humana, autorización de commit/push y confirmación remota de `INC-CI-01` en GitHub Actions.

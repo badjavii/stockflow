@@ -4,7 +4,7 @@
 @author Marco Girotto
 @brief Pruebas unitarias del doble en memoria de inventario para Orders.
 
-@see app/orders/adapters/outbound/inventory/in_memory_stock.py
+@see tests/unit/orders/fakes.py
 @see specs/orders/spec.md
 """
 # ============================================================
@@ -52,10 +52,21 @@ class InMemoryInventoryPort(InventoryPort):
     @brief Doble en memoria del puerto de inventario para verificar reservas.
     """
     
-    def __init__(self, initial_stock: dict[UUID, int] = None):
+    def __init__(
+        self,
+        initial_stock: dict[UUID, int] = None,
+        initial_prices: dict[UUID, Decimal] = None,
+    ):
         self.stock = initial_stock or {}
+        self.prices = initial_prices or {}
         self.reservations = {}  # product_id -> reserved quantity
         self._reserved_keys = set()  # set of (product_id, quantity) for idempotency
+
+    def get_unit_price(self, product_id: UUID) -> Decimal:
+        """Devuelve el precio unitario simulado o lanza ProductNotFoundError."""
+        if product_id not in self.stock:
+            raise ProductNotFoundError(f"Product {product_id} not found")
+        return self.prices.get(product_id, Decimal("10.00"))
     
     def check_availability(self, product_id: UUID, quantity: int) -> bool:
         """Verifica si hay stock disponible para la cantidad solicitada."""

@@ -8,6 +8,7 @@
 """
 # ============================================================
 
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import select, update
@@ -36,6 +37,17 @@ class SqlAlchemyStockReader:
         with self.session.no_autoflush:
             return self.session.scalar(
                 select(ProductModel.stock).where(ProductModel.id == product_id)
+            )
+
+    def get_price(self, product_id: UUID) -> Decimal | None:
+        """
+        @brief Consulta el precio unitario persistido de un producto.
+        @param product_id Identificador del producto.
+        @return Precio unitario decimal o None cuando falta el producto.
+        """
+        with self.session.no_autoflush:
+            return self.session.scalar(
+                select(ProductModel.price).where(ProductModel.id == product_id)
             )
 
 

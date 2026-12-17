@@ -9,6 +9,7 @@
 # ============================================================
 
 from contextlib import contextmanager
+from decimal import Decimal
 from uuid import UUID
 
 from app.inventory.application.availability import AvailabilityService
@@ -41,6 +42,11 @@ class InventoryAdapter(InventoryPort):
     def __init__(self, availability: AvailabilityService, operation: StockOperation):
         self.availability = availability
         self.operation = operation
+
+    def get_unit_price(self, product_id: UUID) -> Decimal:
+        """@brief Obtiene el precio unitario autoritativo traduciendo ProductNotFoundError."""
+        with _translate_errors():
+            return self.availability.get_unit_price(product_id)
 
     def check_availability(self, product_id: UUID, quantity: int) -> bool:
         """@brief Consulta el incremento sin reservarlo."""

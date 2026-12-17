@@ -1,26 +1,35 @@
 # ============================================================
 """
 @file app/inventory/adapters/inbound/http/router.py
-@author Gustavo Morales
-@brief Adaptador HTTP del catálogo.
-@details Identity acredita al actor antes de acceder a PostgreSQL.
+@author Gustavo Morales, Javier Otero
+@brief Adaptador HTTP del catálogo integrado con Identity e infraestructura compartida.
+@details Valida identidad vigente y perfil mediante las dependencias reales de
+         Identity y opera sobre sesiones transaccionales de la factoría común.
 @see specs/inventory/RN-08/spec.md
+@see specs/integration/spec.md
+@see specs/integration/plan.md
 """
 # ============================================================
 
-import os
-from collections.abc import Callable, Iterator
-from functools import lru_cache
+from collections.abc import Iterator
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy import Engine, create_engine
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
+from app.identity.adapters.inbound.dependencies import (
+    get_current_user,
+    get_session_factory,
+    require_admin,
+)
+from app.identity.domain.models import AuthenticatedUser
+from app.infrastructure.database import session_scope
 from app.inventory.adapters.outbound.persistence.repository import SqlAlchemyProductRepository
 from app.inventory.application.use_cases import (
-    CreateProductUseCase, GetProductUseCase, ListProductsUseCase, VerifiedActor,
+    CreateProductUseCase,
+    GetProductUseCase,
+    ListProductsUseCase,
 )
 from app.inventory.domain.exceptions import ProductNotFoundError
 
@@ -28,51 +37,19 @@ from .schemas import ProductInput, ProductResponse
 
 ## @brief Rutas autenticadas de catálogo.
 router = APIRouter(prefix="/products", tags=["products"])
-## @brief Extracción de credenciales OAuth2 sin interpretar el JWT.
-bearer = OAuth2PasswordBearer(tokenUrl="/auth/token")
-## @brief Identity devuelve una identidad verificada o None ante credenciales inválidas.
-Verifier = Callable[[str], VerifiedActor | None]
 
 
 # ============================================================
-def get_verifier() -> Verifier:
+def get_repository(
+    session_factory: Annotated[sessionmaker[Session], Depends(get_session_factory)],
+) -> Iterator[SqlAlchemyProductRepository]:
     """
-    @brief Punto de inyección del verificador de Identity.
-    @security Sin proveedor configurado se rechaza cualquier token.
-    @return Verificador que deniega el acceso por defecto.
-    """
-    return lambda token: None
-
-
-def current_actor(
-    token: str = Depends(bearer), verify: Verifier = Depends(get_verifier)
-) -> VerifiedActor:
-    """
-    @brief Exige una identidad válida antes de abrir la sesión.
-    @param token Credencial Bearer.
-    @param verify Verificador inyectado.
-    @return Actor acreditado por Identity.
-    @exception HTTPException Credencial ausente, inválida o expirada.
-    """
-    actor = verify(token)
-    if actor is None or actor.role not in ("ADMIN", "CUSTOMER") or not isinstance(actor.user_id, UUID):
-        raise HTTPException(401, "Authentication required", headers={"WWW-Authenticate": "Bearer"})
-    return actor
-
-
-@lru_cache(maxsize=1)
-def get_engine() -> Engine:
-    """@brief Comparte el motor entre solicitudes autenticadas."""
-    return create_engine(os.environ["DATABASE_URL"])
-
-
-def get_repository() -> Iterator[SqlAlchemyProductRepository]:
-    """
-    @brief Proporciona un repositorio de catálogo por solicitud.
-    @details La transacción finaliza antes de entregar la respuesta.
+    @brief Proporciona un repositorio de catálogo por solicitud sobre la sesión compartida.
+    @details La transacción finaliza vía session_scope antes de entregar la respuesta.
+    @param session_factory Factoría compartida de sesiones SQLAlchemy.
     @return Repositorio asociado a la sesión activa.
     """
-    with Session(get_engine()) as session, session.begin():
+    with session_scope(session_factory) as session:
         yield SqlAlchemyProductRepository(session)
 
 
@@ -80,14 +57,14 @@ def get_repository() -> Iterator[SqlAlchemyProductRepository]:
 @router.post("", status_code=201, response_model=ProductResponse)
 def create_product(
     data: ProductInput,
-    actor: VerifiedActor = Depends(current_actor),
+    actor: Annotated[AuthenticatedUser, Depends(require_admin)],
     repo: SqlAlchemyProductRepository = Depends(get_repository, scope="function"),
 ):
     """
-    @brief Registra un producto para ADMIN.
+    @brief Registra un producto exclusivamente para ADMIN autenticado y vigente.
     @param data Campos validados del catálogo.
-    @param actor Identidad acreditada.
-    @param repo Repositorio de la solicitud.
+    @param actor Identidad administrativa acreditada por require_admin.
+    @param repo Repositorio transaccional de la solicitud.
     @return Producto registrado.
     @exception HTTPException El perfil no autoriza el alta.
     """
@@ -99,12 +76,12 @@ def create_product(
 
 @router.get("", response_model=list[ProductResponse])
 def list_products(
-    actor: VerifiedActor = Depends(current_actor),
+    actor: Annotated[AuthenticatedUser, Depends(get_current_user)],
     repo: SqlAlchemyProductRepository = Depends(get_repository, scope="function"),
 ):
     """
-    @brief Lista productos con saldo exacto.
-    @param actor Identidad acreditada.
+    @brief Lista productos con saldo exacto para ADMIN y CUSTOMER vigentes.
+    @param actor Identidad autenticada acreditada por get_current_user.
     @param repo Repositorio de la solicitud.
     @return Catálogo completo.
     """
@@ -114,13 +91,13 @@ def list_products(
 @router.get("/{product_id}", response_model=ProductResponse)
 def get_product(
     product_id: UUID,
-    actor: VerifiedActor = Depends(current_actor),
+    actor: Annotated[AuthenticatedUser, Depends(get_current_user)],
     repo: SqlAlchemyProductRepository = Depends(get_repository, scope="function"),
 ):
     """
-    @brief Obtiene un producto del catálogo.
+    @brief Obtiene un producto del catálogo para ADMIN y CUSTOMER vigentes.
     @param product_id UUID de la ruta.
-    @param actor Identidad acreditada.
+    @param actor Identidad autenticada acreditada por get_current_user.
     @param repo Repositorio de la solicitud.
     @return Detalle del producto.
     @exception HTTPException El producto no existe.

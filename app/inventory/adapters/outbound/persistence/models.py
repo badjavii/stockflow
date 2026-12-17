@@ -26,6 +26,10 @@ class ProductModel(Base):
     __tablename__ = "products"
     __table_args__ = (
         CheckConstraint("stock >= 0", name="ck_products_stock_nonnegative"),
+        CheckConstraint(
+            "price > 0 AND price <> 'NaN'::numeric AND price <= 9999999999.99",
+            name="ck_products_price_positive",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)

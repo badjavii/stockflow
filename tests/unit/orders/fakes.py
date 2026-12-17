@@ -1,21 +1,19 @@
 # ============================================================
 """
-@file app/orders/adapters/outbound/inventory/in_memory_stock.py
+@file tests/unit/orders/fakes.py
 @author Marco Girotto
-@brief Doble en memoria del puerto InventoryPort para pruebas de Orders.
+@brief Doble en memoria del puerto InventoryPort para pruebas unitarias de Orders.
 
 @details Emula verificación de disponibilidad, reservas idempotentes por
          (product_id, quantity), liberación y descuento atómico todo-o-nada
          sin dependencias externas ni acceso a PostgreSQL.
-
-@warning Adaptador provisional destinado únicamente a pruebas y desarrollo
-         aislado; la ejecución productiva debe utilizar InventoryAdapter.
 
 @see app/orders/application/ports/inventory_port.py
 @see app/orders/adapters/outbound/inventory/adapter.py
 """
 # ============================================================
 
+from decimal import Decimal
 from typing import List, Tuple
 from uuid import UUID
 
@@ -25,18 +23,30 @@ from app.orders.domain.exceptions import InsufficientStockError, ProductNotFound
 
 class InMemoryStockInventoryPort(InventoryPort):
     """
-    @brief Implementación sintética en memoria de InventoryPort.
+    @brief Implementación sintética en memoria de InventoryPort para pruebas.
     """
 
-    def __init__(self, initial_stock: dict[UUID, int] | None = None):
+    def __init__(
+        self,
+        initial_stock: dict[UUID, int] | None = None,
+        initial_prices: dict[UUID, Decimal] | None = None,
+    ):
         """
         @brief Inicializa el inventario simulado con saldos por producto.
 
         @param initial_stock Mapa opcional {product_id: quantity}; vacío por defecto.
+        @param initial_prices Mapa opcional {product_id: unit_price}; por defecto 10.00.
         """
         self._stock: dict[UUID, int] = initial_stock or {}
+        self._prices: dict[UUID, Decimal] = initial_prices or {}
         self._reservations: dict[UUID, int] = {}
         self._reserved_keys: set[Tuple[UUID, int]] = set()
+
+    def get_unit_price(self, product_id: UUID) -> Decimal:
+        """@brief Obtiene el precio unitario simulado o lanza ProductNotFoundError."""
+        if product_id not in self._stock:
+            raise ProductNotFoundError(f"Product {product_id} not found")
+        return self._prices.get(product_id, Decimal("10.00"))
 
     def check_availability(self, product_id: UUID, quantity: int) -> bool:
         """
@@ -96,9 +106,6 @@ class InMemoryStockInventoryPort(InventoryPort):
         @exception ProductNotFoundError Si algún producto no existe.
         @exception InsufficientStockError Si falta saldo disponible para alguna línea.
         """
-        # --------------------------------------------------------
-        # Fase 1: Verificación previa de disponibilidad de todo el lote
-        # --------------------------------------------------------
         for product_id, quantity in items:
             if product_id not in self._stock:
                 raise ProductNotFoundError(f"Product {product_id} not found")
@@ -106,8 +113,5 @@ class InMemoryStockInventoryPort(InventoryPort):
             if available < quantity:
                 raise InsufficientStockError(f"Insufficient stock for product {product_id}")
 
-        # --------------------------------------------------------
-        # Fase 2: Registro conjunto tras superar toda validación
-        # --------------------------------------------------------
         for product_id, quantity in items:
             self.reserve(product_id, quantity)

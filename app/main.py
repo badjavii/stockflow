@@ -6,13 +6,11 @@
 
 @details Construye la aplicación FastAPI, conserva el endpoint /health,
          registra los manejadores globales de errores sanitizados y compone
-         los enrutadores de Identity, Inventory y escrituras autenticadas de
-         Orders, liberando el Engine SQLAlchemy compartido durante el cierre.
-
-@note Las rutas de Orders basadas en identidades fijas o repositorios simulados
-      no se publican aquí hasta completar su integración funcional posterior.
+         los enrutadores completos de Identity, Inventory y Orders sobre la
+         infraestructura SQLAlchemy compartida, liberando el Engine al cierre.
 
 @see specs/identity/plan.md
+@see specs/integration/spec.md
 @see docs/architecture.md
 """
 # ============================================================
@@ -26,7 +24,7 @@ from fastapi import FastAPI
 from app.identity.adapters.inbound.error_handlers import register_identity_error_handlers
 from app.identity.adapters.inbound.router import router as identity_router
 from app.inventory.adapters.inbound.http.router import router as products_router
-from app.orders.adapters.inbound.http.router import items_router
+from app.orders.adapters.inbound.http.router import router as orders_router
 
 
 @asynccontextmanager
@@ -58,7 +56,7 @@ def create_app() -> FastAPI:
 
     application.include_router(identity_router)
     application.include_router(products_router)
-    application.include_router(items_router)
+    application.include_router(orders_router)
     return application
 
 

@@ -1,32 +1,36 @@
 # ============================================================
 """
 @file tests/integration/inventory/test_confirmation.py
-@author Gustavo Morales
-@brief Verifica el contrato HTTP de confirmación en PostgreSQL.
+@author Gustavo Morales, Javier Otero
+@brief Verifica el contrato HTTP de confirmación en PostgreSQL con Identity real.
 @details Cada comprobación del estado persistido usa una sesión independiente.
 @see specs/inventory/RF-06/task.md
+@see specs/integration/plan.md
 """
 # ============================================================
 
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import uuid4
 
-import pytest
 from fastapi.testclient import TestClient
+import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.identity.adapters.inbound.error_handlers import SanitizedServerError
-from app.main import app
+from app.identity.adapters.outbound.jwt_token_service import PyJWTTokenService
+from app.identity.domain.models import Role
 from app.orders.adapters.outbound.persistence.repository import SqlAlchemyOrderRepository
 
 
 @pytest.fixture
-def purchase(draft, catalog):
+def purchase(draft, catalog, issue_real_identity):
     """@brief Incorpora dos productos con precios e impuestos conocidos."""
     owner, order = draft
+    admin_id, _ = issue_real_identity("ADMIN", None)
     products = []
-    with catalog("ADMIN", uuid4()) as admin, catalog("CUSTOMER", owner) as buyer:
+    with catalog("ADMIN", admin_id) as admin, catalog("CUSTOMER", owner) as buyer:
         for name, stock in (("Caja", 2), ("Lápiz", 5)):
             product = admin.post("/products", json={
                 "name": name, "stock": stock, "price": "2.50",
@@ -34,7 +38,6 @@ def purchase(draft, catalog):
             products.append(product["id"])
             result = buyer.post(f"/orders/{order}/items", json={
                 "product_id": product["id"], "quantity": 2,
-                "unit_price": "2.50", "tax_rate": "0.10",
             })
             assert result.status_code == 200
     return products
@@ -58,22 +61,51 @@ def test_confirm_once(database, draft, purchase, catalog):
         response = client.post(url)
         assert response.status_code == 200
         assert response.json()["status"] == "CONFIRMED"
-        expected = ("CONFIRMED", Decimal("11.00"), {"Caja": 0, "Lápiz": 3})
+        expected = ("CONFIRMED", Decimal("10.00"), {"Caja": 0, "Lápiz": 3})
+        assert Decimal(response.json()["total"]) == Decimal("10.00")
         assert snapshot(database, order) == expected
         assert client.post(url).status_code == 409
         assert snapshot(database, order) == expected
 
 
-def test_rejections(database, draft, catalog):
-    """@brief Distingue errores de autenticación, propiedad, ruta y contenido."""
+def test_rejections(
+    database,
+    draft,
+    catalog,
+    api_app,
+    integration_settings,
+    issue_real_identity,
+):
+    """@brief Distingue autenticación real, vigencia en BD, propiedad, ruta y contenido."""
     owner, order = draft
+    admin_id, _ = issue_real_identity("ADMIN", None)
+    other_id, _ = issue_real_identity("CUSTOMER", None)
+    deleted_id, deleted_token = issue_real_identity("CUSTOMER", None)
     url = f"/orders/{order}/confirm"
-    with TestClient(app) as client:
-        assert client.post(url).status_code == 401
-        assert client.post(url, headers={"Authorization": "Bearer invalid"}).status_code == 401
-    with catalog("ADMIN", owner) as client:
+
+    expired_token = PyJWTTokenService(
+        integration_settings.jwt_secret_key_value,
+        expire_minutes=5,
+        clock=lambda: datetime.now(timezone.utc) - timedelta(minutes=10),
+    ).create_access_token(owner, Role.CUSTOMER)
+
+    with database.begin() as conn:
+        conn.execute(text("DELETE FROM users WHERE id = :id"), {"id": deleted_id})
+
+    with TestClient(api_app) as client:
+        for headers in (
+            {},
+            {"Authorization": "Bearer invalid"},
+            {"Authorization": f"Bearer {expired_token}"},
+            {"Authorization": f"Bearer {deleted_token}"},
+        ):
+            resp = client.post(url, headers=headers)
+            assert resp.status_code == 401
+            assert resp.headers["www-authenticate"] == "Bearer"
+
+    with catalog("ADMIN", admin_id) as client:
         assert client.post(url).status_code == 403
-    with catalog("CUSTOMER", uuid4()) as client:
+    with catalog("CUSTOMER", other_id) as client:
         assert client.post(url).status_code == 403
     with catalog("CUSTOMER", owner) as client:
         assert client.post("/orders/invalid/confirm").status_code == 422
@@ -82,23 +114,84 @@ def test_rejections(database, draft, catalog):
     assert snapshot(database, order) == ("DRAFT", Decimal("0"), {})
 
 
-@pytest.mark.parametrize("missing", [False, True])
-def test_unavailable_product(database, draft, purchase, catalog, missing):
-    """@brief Rechaza el lote completo si un producto falta o resulta insuficiente."""
+def test_unavailable_product_and_fk_integrity(
+    database,
+    draft,
+    purchase,
+    catalog,
+    api_app,
+    integration_settings,
+    session_factory,
+):
+    """
+    @brief Rechaza stock insuficiente o producto ausente con rollback y protege la FK de productos.
+    """
     owner, order = draft
+    from sqlalchemy.exc import IntegrityError
+    from app.orders.adapters.inbound.http import items as orders_di
+    from app.orders.adapters.outbound.persistence.repository import LockedOrderRepository
+    from app.orders.application.use_cases import ConfirmOrderUseCase
+    from app.orders.domain.exceptions import ProductNotFoundError
+    from tests.integration.inventory.conftest import build_integration_app
+
+    # 1) La FK order_items.product_id -> products.id impide borrar un producto referenciado.
+    with pytest.raises(IntegrityError) as fk_error, database.begin() as conn:
+        conn.execute(text("DELETE FROM products WHERE id = :id"), {"id": purchase[1]})
+    assert fk_error.value.orig.sqlstate == "23503"
+
+    # 2) Stock insuficiente durante confirmación -> 422 y rollback completo.
     with database.begin() as conn:
-        statement = "DELETE FROM products" if missing else "UPDATE products SET stock = 1"
-        conn.execute(text(statement + " WHERE id = :id"), {"id": purchase[1]})
+        conn.execute(text("UPDATE products SET stock = 1 WHERE id = :id"), {"id": purchase[1]})
     before = snapshot(database, order)
     with catalog("CUSTOMER", owner) as client:
         response = client.post(f"/orders/{order}/confirm")
         assert response.status_code == 422
-        if missing:
-            assert response.json()["detail"] == "Product unavailable"
+    assert snapshot(database, order) == before
+
+    # 3) Producto inexistente en incorporación -> 422 Product unavailable sin cambios parciales.
+    with catalog("CUSTOMER", owner) as client:
+        missing_item_resp = client.post(
+            f"/orders/{order}/items",
+            json={"product_id": str(uuid4()), "quantity": 1},
+        )
+        assert missing_item_resp.status_code == 422
+        assert missing_item_resp.json()["detail"] == "Product unavailable"
+    assert snapshot(database, order) == before
+
+    # 4) Ante ProductNotFoundError durante confirmación, revierte cualquier descuento previo.
+    class _FailingMissingProductPort:
+        def get_unit_price(self, product_id):
+            raise ProductNotFoundError(product_id)
+
+        def check_availability(self, product_id, quantity):
+            return False
+
+        def reserve(self, product_id, quantity):
+            pass
+
+        def release(self, product_id, quantity):
+            pass
+
+        def deduct_stock(self, items):
+            raise ProductNotFoundError(items[-1][0])
+
+    failing_app = build_integration_app(integration_settings, session_factory=session_factory)
+
+    def _override_confirm():
+        with Session(database) as session, session.begin():
+            yield ConfirmOrderUseCase(LockedOrderRepository(session), _FailingMissingProductPort())
+
+    failing_app.dependency_overrides[orders_di.confirmation_use_case] = _override_confirm
+    with catalog("CUSTOMER", owner) as signed, TestClient(
+        failing_app, headers=signed.headers
+    ) as client:
+        missing_confirm = client.post(f"/orders/{order}/confirm")
+        assert missing_confirm.status_code == 422
+        assert missing_confirm.json()["detail"] == "Product unavailable"
     assert snapshot(database, order) == before
 
 
-def test_commit_failure(database, draft, purchase, catalog):
+def test_commit_failure(database, draft, purchase, catalog, api_app):
     """
     @brief Fuerza un fallo después de descontar y guardar.
     @details La restricción diferida solo falla al confirmar la transacción.
@@ -113,7 +206,7 @@ def test_commit_failure(database, draft, purchase, catalog):
         ))
     before = snapshot(database, order)
     with catalog("CUSTOMER", owner) as signed, TestClient(
-        app, raise_server_exceptions=False, headers=signed.headers
+        api_app, raise_server_exceptions=False, headers=signed.headers
     ) as client:
         response = client.post(f"/orders/{order}/confirm")
         assert response.status_code == 500
@@ -147,6 +240,6 @@ def test_repeated_lines(database, draft, purchase, catalog, units, expected):
         assert client.post(f"/orders/{order}/confirm").status_code == expected
     after = snapshot(database, order)
     if expected == 200:
-        assert after == ("CONFIRMED", Decimal("16.50"), {"Caja": 0, "Lápiz": 3})
+        assert after == ("CONFIRMED", Decimal("15.00"), {"Caja": 0, "Lápiz": 3})
     else:
         assert after == before

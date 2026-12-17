@@ -12,7 +12,7 @@
 import pytest
 from decimal import Decimal
 from uuid import uuid4, UUID
-from datetime import datetime
+from datetime import datetime, timezone
 from unittest.mock import Mock, MagicMock, patch
 
 from app.orders.domain.entities import Order, OrderItem, OrderStatus
@@ -57,7 +57,7 @@ class TestSqlAlchemyOrderRepository:
         customer_id = uuid4()
         product_id = uuid4()
         item_id = uuid4()
-        now = datetime.now()
+        now = datetime.now(timezone.utc)
 
         model = OrderModel(
             id=order_id,

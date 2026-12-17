@@ -38,7 +38,44 @@ jobs:
       ADMIN_EMAIL: ci.admin@example.com
       ADMIN_PASSWORD: CiSyntheticAdminPass!123
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout exact revision via existing refs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EXPECTED_SHA: ${{ github.sha }}
+          TARGET_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [ "${#EXPECTED_SHA}" -eq 64 ]; then
+            git init --object-format=sha256 .
+          else
+            git init .
+          fi
+          repo_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          if git remote get-url origin >/dev/null 2>&1; then
+            git remote set-url origin "$repo_url"
+          else
+            git remote add origin "$repo_url"
+          fi
+
+          refspecs=("+refs/heads/*:refs/remotes/origin/*")
+          case "$TARGET_REF" in
+            refs/heads/*) ;;
+            ?*) refspecs+=("+${TARGET_REF}:refs/remotes/origin/ci-target") ;;
+          esac
+
+          auth_header=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          GIT_TERMINAL_PROMPT=0 git -c "http.${GITHUB_SERVER_URL}/.extraheader=AUTHORIZATION: basic ${auth_header}" \
+            fetch --no-tags --prune origin "${refspecs[@]}"
+          unset auth_header
+
+          git cat-file -e "${EXPECTED_SHA}^{commit}"
+          git checkout --detach "$EXPECTED_SHA"
+          actual_sha=$(git rev-parse HEAD)
+          if [ "$actual_sha" != "$EXPECTED_SHA" ]; then
+            echo "Checked out SHA mismatch: expected $EXPECTED_SHA, got $actual_sha" >&2
+            exit 1
+          fi
+          echo "Verified checkout SHA: $actual_sha (ref: $TARGET_REF)"
 
       - uses: actions/setup-python@v5
         with:

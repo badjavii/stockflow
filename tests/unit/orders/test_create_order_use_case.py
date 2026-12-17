@@ -95,8 +95,8 @@ def test_create_order_sets_customer_id():
 
 
 def test_create_order_sets_timestamps():
-    """@brief Crear orden inicializa las marcas temporales created_at y updated_at."""
-    from datetime import datetime
+    """@brief Crear orden inicializa las marcas temporales created_at y updated_at en UTC."""
+    from datetime import datetime, timedelta, timezone
 
     from app.orders.application.use_cases import CreateOrderUseCase
 
@@ -110,6 +110,8 @@ def test_create_order_sets_timestamps():
     assert result.order.updated_at is not None
     assert isinstance(result.order.created_at, datetime)
     assert isinstance(result.order.updated_at, datetime)
+    assert result.order.created_at.tzinfo is timezone.utc
+    assert result.order.updated_at.utcoffset() == timedelta(0)
 
 
 def test_create_order_is_saved():

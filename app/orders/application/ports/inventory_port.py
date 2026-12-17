@@ -13,6 +13,7 @@
 # ============================================================
 
 from abc import ABC, abstractmethod
+from decimal import Decimal
 from typing import List, Tuple
 from uuid import UUID
 
@@ -21,6 +22,17 @@ class InventoryPort(ABC):
     """
     @brief Contrato abstracto de interacción de Orders hacia Inventory.
     """
+
+    @abstractmethod
+    def get_unit_price(self, product_id: UUID) -> Decimal:
+        """
+        @brief Obtiene el precio unitario autoritativo del producto desde el catálogo.
+
+        @param product_id Identificador UUID del producto.
+        @return Precio unitario vigente en catálogo.
+        @exception ProductNotFoundError Si el producto no existe en catálogo.
+        """
+        ...
 
     @abstractmethod
     def check_availability(self, product_id: UUID, quantity: int) -> bool:

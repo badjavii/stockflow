@@ -127,16 +127,17 @@ class CreateOrderUseCase:
         @param customer_id Identificador UUID del cliente propietario.
         @return CreateOrderOutput con el pedido recién creado en DRAFT.
         """
-        from datetime import datetime
+        from datetime import datetime, timezone
         from uuid import uuid4
 
+        now = datetime.now(timezone.utc)
         order = Order(
             id=uuid4(),
             customer_id=customer_id,
             status=OrderStatus.DRAFT,
             items=[],
-            created_at=datetime.now(),
-            updated_at=datetime.now(),
+            created_at=now,
+            updated_at=now,
         )
 
         self.order_repo.save(order)
@@ -157,8 +158,6 @@ class AddItemToOrderInput:
     order_id: UUID
     product_id: UUID
     quantity: int
-    unit_price: Decimal
-    tax_rate: Decimal
 
 
 @dataclass
@@ -184,18 +183,14 @@ class AddItemToOrderUseCase:
         order_id: UUID,
         product_id: UUID,
         quantity: int,
-        unit_price: Decimal,
-        tax_rate: Decimal,
         user_id: UUID,
     ) -> AddItemToOrderOutput:
         """
-        @brief Valida propiedad, estado y disponibilidad y agrega el ítem al pedido.
+        @brief Valida propiedad, estado, precio autoritativo y disponibilidad acumulada.
 
         @param order_id Identificador UUID del pedido destino.
         @param product_id Identificador UUID del producto a incorporar.
         @param quantity Cantidad positiva solicitada (RN-01).
-        @param unit_price Precio unitario asignado para el snapshot de línea.
-        @param tax_rate Tasa impositiva asignada para el snapshot de línea.
         @param user_id Identificador UUID del usuario solicitante.
 
         @return AddItemToOrderOutput con el pedido actualizado.
@@ -204,7 +199,8 @@ class AddItemToOrderUseCase:
         @exception UnauthorizedOrderAccessError Si el usuario no es propietario (RN-07).
         @exception InvalidQuantityError Si quantity es menor o igual a cero (RN-01).
         @exception AlreadyConfirmedOrderError Si el pedido no está en DRAFT (RN-05).
-        @exception InsufficientStockError Si el puerto indica falta de disponibilidad.
+        @exception ProductNotFoundError Si el producto no existe en catálogo.
+        @exception InsufficientStockError Si el stock no cubre la cantidad acumulada en el pedido.
         """
         order = self.order_repo.get_by_id(order_id)
         if order is None:
@@ -213,20 +209,25 @@ class AddItemToOrderUseCase:
         if order.customer_id != user_id:
             raise UnauthorizedOrderAccessError("User is not the owner of this order")
 
-        if quantity <= 0:
+        if type(quantity) is not int or quantity <= 0:
             raise InvalidQuantityError("Quantity must be greater than zero")
 
         if order.status != OrderStatus.DRAFT:
             raise AlreadyConfirmedOrderError("Cannot add items to a non-DRAFT order")
 
-        if not self.inventory_port.check_availability(product_id, quantity):
+        unit_price = self.inventory_port.get_unit_price(product_id)
+        existing_quantity = sum(
+            item.quantity for item in order.items if item.product_id == product_id
+        )
+        accumulated_quantity = existing_quantity + quantity
+
+        if not self.inventory_port.check_availability(product_id, accumulated_quantity):
             raise InsufficientStockError(f"Insufficient stock for product {product_id}")
 
         order.add_item(
             product_id=product_id,
             quantity=quantity,
             unit_price=unit_price,
-            tax_rate=tax_rate,
         )
 
         self.order_repo.save(order)
@@ -244,29 +245,36 @@ class GetOrderOutput:
 
 class GetOrderUseCase:
     """
-    @brief Recupera el detalle de un pedido verificando su propiedad (RF-09, RN-07).
+    @brief Recupera el detalle de un pedido verificando propiedad o rol ADMIN (RF-09, RN-07).
     """
 
     def __init__(self, order_repo: OrderRepository):
         self.order_repo = order_repo
 
-    def execute(self, order_id: UUID, user_id: UUID) -> GetOrderOutput:
+    def execute(
+        self,
+        order_id: UUID,
+        user_id: UUID,
+        *,
+        is_admin: bool = False,
+    ) -> GetOrderOutput:
         """
-        @brief Obtiene un pedido existente validando que pertenezca al solicitante.
+        @brief Obtiene un pedido existente validando propiedad de cliente o acceso ADMIN.
 
         @param order_id Identificador UUID del pedido consultado.
-        @param user_id Identificador UUID del cliente autenticado.
+        @param user_id Identificador UUID del solicitante autenticado.
+        @param is_admin Indica si el actor posee perfil ADMIN autorizado para lectura global.
 
         @return GetOrderOutput con la entidad Order encontrada.
 
         @exception OrderNotFoundError Si el pedido no existe.
-        @exception UnauthorizedOrderAccessError Si el usuario no es el propietario (RN-07).
+        @exception UnauthorizedOrderAccessError Si un cliente intenta consultar un pedido ajeno (RN-07).
         """
         order = self.order_repo.get_by_id(order_id)
         if order is None:
             raise OrderNotFoundError(f"Order {order_id} not found")
 
-        if order.customer_id != user_id:
+        if not is_admin and order.customer_id != user_id:
             raise UnauthorizedOrderAccessError("User is not the owner of this order")
 
         return GetOrderOutput(order=order)
@@ -275,7 +283,7 @@ class GetOrderUseCase:
 @dataclass
 class ListOrdersOutput:
     """
-    @brief Resultado retornado al listar los pedidos de un cliente.
+    @brief Resultado retornado al listar los pedidos visibles para el actor.
     """
 
     orders: List[Order]
@@ -283,18 +291,19 @@ class ListOrdersOutput:
 
 class ListOrdersUseCase:
     """
-    @brief Lista los pedidos pertenecientes al cliente autenticado (RF-09, RN-07).
+    @brief Lista pedidos propios para CUSTOMER o todos los pedidos para ADMIN (RF-09, RN-07).
     """
 
     def __init__(self, order_repo: OrderRepository):
         self.order_repo = order_repo
 
-    def execute(self, user_id: UUID) -> ListOrdersOutput:
+    def execute(self, user_id: UUID, *, is_admin: bool = False) -> ListOrdersOutput:
         """
-        @brief Consulta todos los pedidos asociados al identificador user_id.
+        @brief Consulta los pedidos permitidos según el perfil del actor.
 
-        @param user_id Identificador UUID del cliente propietario.
-        @return ListOrdersOutput con la colección de pedidos del cliente.
+        @param user_id Identificador UUID del solicitante autenticado.
+        @param is_admin Indica si debe retornarse la colección completa del sistema.
+        @return ListOrdersOutput con los pedidos visibles para el perfil.
         """
-        orders = self.order_repo.list_by_customer(user_id)
+        orders = self.order_repo.list_all() if is_admin else self.order_repo.list_by_customer(user_id)
         return ListOrdersOutput(orders=orders)

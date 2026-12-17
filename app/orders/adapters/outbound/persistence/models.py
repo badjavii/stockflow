@@ -1,28 +1,35 @@
 # ============================================================
 """
 @file app/orders/adapters/outbound/persistence/models.py
-@author Marco Girotto, Gustavo Morales
+@author Marco Girotto, Gustavo Morales, Javier Otero
 @brief Modelos ORM SQLAlchemy para persistencia de pedidos y líneas.
 
 @details Define las tablas orders y order_items sobre la Base declarativa
-         compartida de app.infrastructure.database, conservando los
-         atributos, claves foráneas e índices existentes.
+         compartida de app.infrastructure.database, incorporando marcas
+         temporales en UTC, clave foránea hacia products.id y restricciones
+         CHECK alineadas con las reglas de dominio.
 
 @see specs/orders/spec.md
+@see specs/integration/spec.md
 @see alembic/versions/508bfd71d702_create_orders_tables.py
 """
 # ============================================================
 
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, Numeric, String
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, String
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.identity.adapters.outbound.persistence.models import UserModel
 from app.infrastructure.database import Base
+
+
+def _utc_now() -> datetime:
+    """@brief Devuelve la marca temporal actual en UTC consciente de zona horaria."""
+    return datetime.now(timezone.utc)
 
 
 # ============================================================
@@ -36,6 +43,12 @@ class OrderModel(Base):
     """
 
     __tablename__ = "orders"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('DRAFT', 'CONFIRMED', 'CANCELLED')",
+            name="ck_orders_status",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
@@ -55,13 +68,13 @@ class OrderModel(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow,
+        default=_utc_now,
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow,
-        onupdate=datetime.utcnow,
+        default=_utc_now,
+        onupdate=_utc_now,
     )
 
     items: Mapped[list["OrderItemModel"]] = relationship(
@@ -73,10 +86,17 @@ class OrderModel(Base):
 
 class OrderItemModel(Base):
     """
-    @brief Modelo SQLAlchemy para la tabla PostgreSQL order_items (RF-08, RN-06).
+    @brief Modelo SQLAlchemy para la tabla PostgreSQL order_items (RF-08, RN-01, RN-06).
     """
 
     __tablename__ = "order_items"
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="ck_order_items_quantity_positive"),
+        CheckConstraint(
+            "unit_price > 0 AND unit_price <> 'NaN'::numeric AND unit_price <= 9999999999.99",
+            name="ck_order_items_unit_price_positive",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
@@ -90,6 +110,7 @@ class OrderItemModel(Base):
     )
     product_id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
+        ForeignKey("products.id", name="fk_order_items_product_id_products"),
         nullable=False,
     )
     unit_price: Mapped[Decimal] = mapped_column(
